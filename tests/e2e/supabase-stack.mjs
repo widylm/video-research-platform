@@ -40,7 +40,7 @@ async function listen(server) {
 
 function gateway(authPort, restPort, coverRequests) {
   return createServer((incoming, outgoing) => {
-    if (/^\/(?:storage\/v1\b|rest\/v1\/rpc\/saved_video_cover_versions\b)/.test(incoming.url)) {
+    if (/^\/(?:storage\/v1\b)/.test(incoming.url)) {
       coverRequests.push(new URL(incoming.url, "http://localhost").pathname);
       return outgoing.writeHead(503).end();
     }
@@ -62,7 +62,7 @@ function gateway(authPort, restPort, coverRequests) {
   });
 }
 
-export async function startSupabaseStack() {
+export async function startSupabaseStack({ legacyCatalog = false } = {}) {
   await access(join(repo, ".open-next/worker.js")).catch(() => {
     throw new Error("Run npm run cf:build before npm run test:e2e.");
   });
@@ -155,6 +155,14 @@ export async function startSupabaseStack() {
     sql(await readFile(join(repo, "supabase/migrations/20261119000100_saved_public_videos.sql"), "utf8"));
     sql(await readFile(join(repo, "supabase/migrations/20261119000200_edit_video_metadata.sql"), "utf8"));
 
+    sql(await readFile(join(repo, "supabase/migrations/20261130000100_instagram_collection.sql"), "utf8"));
+    // The legacy workspace suite retains its historical mock fixtures; the Instagram suite tests the production migration.
+    if (!legacyCatalog) sql(await readFile(join(repo, "supabase/migrations/20261130191112_reliable_instagram_catalog.sql"), "utf8"));
+
+    sql(await readFile(join(repo, "supabase/migrations/20261130192801_instagram_creator_hashtags.sql"), "utf8"));
+
+    sql(await readFile(join(repo, "supabase/migrations/20261130193938_collected_video_comments.sql"), "utf8"));
+
     const profiles = {
       admin: "Администратор тестовой команды",
       member: "Участник тестовой команды",
@@ -191,7 +199,7 @@ export async function startSupabaseStack() {
     delete workerEnv.SUPABASE_PUBLISHABLE_KEY;
 
     worker = spawn(process.execPath, [join(repo, "node_modules/wrangler/bin/wrangler.js"), "dev", "--ip", "127.0.0.1",
-      "--port", String(workerPort)], { cwd: dir, env: workerEnv, stdio: ["ignore", "pipe", "pipe"] });
+      "--port", String(workerPort), "--inspector-port", "0"], { cwd: dir, env: workerEnv, stdio: ["ignore", "pipe", "pipe"] });
     let workerLog = "";
     for (const stream of [worker.stdout, worker.stderr]) {
       stream.on("data", (data) => { workerLog = (workerLog + data).slice(-4_000); });
@@ -304,7 +312,7 @@ KADR_FASHION_RADAR_ENABLED=1\nKADR_FASHION_RADAR_DB_URL=${databaseUrl}\n`, { mod
       return { url, logs: () => redact(log) };
     }
 
-    return { appUrl, users, restAs, coverRequests, stop, startRadarReceiver, startCloudBrowser };
+    return { appUrl, users, restAs, sql, coverRequests, stop, startRadarReceiver, startCloudBrowser };
   } catch (error) {
     try {
       await stop();

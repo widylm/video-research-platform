@@ -18,7 +18,9 @@ export interface Video {
   publishedAt: string | null;
   views: number | null;
   likes: number | null;
+  comments?: number | null;
   isMock: boolean;
+  coverUrl?: string;
 }
 
 export function platformVideoTitle(platform: Platform) {
@@ -48,7 +50,7 @@ export const searchSchema = z.object({
   hashtags: z.string().trim().max(200),
   from: optionalPublicationDate,
   to: optionalPublicationDate,
-  limit: z.number().int().min(1).max(100),
+  limit: z.number().int().min(1).max(200),
   minViews: minimum,
   minLikes: minimum,
   sort: z.enum(["recent", "views", "likes"]),

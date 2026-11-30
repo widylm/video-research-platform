@@ -3,9 +3,9 @@
 import { BookmarkPlus, Check, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Collection } from "@/lib/library";
-import { officialEmbed, videoLabel, type Video } from "@/lib/videos";
+import { videoLabel, type Video } from "@/lib/videos";
+import { InlineVideo } from "./inline-video";
 import { EditVideoForm } from "./edit-video-form";
-import { EmbeddedVideo, VideoPreviewButton } from "./embedded-video";
 import { PlatformBadge, VideoMetrics } from "./video-results";
 
 export function VideoDialog({ video, collections, canEdit, canEditDetails, busy, error, notice, onClose, onToggle, onUpdated }: {
@@ -21,7 +21,6 @@ export function VideoDialog({ video, collections, canEdit, canEditDetails, busy,
   onToggle: (collection: Collection, saved: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [updating, setUpdating] = useState(false);
   useEffect(() => {
@@ -30,7 +29,6 @@ export function VideoDialog({ video, collections, canEdit, canEditDetails, busy,
     return () => element?.close();
   }, []);
 
-  const embedSrc = officialEmbed(video);
   const { title, author, editableTitle } = videoLabel(video);
 
   return <dialog ref={dialog} className="video-dialog" aria-labelledby="video-title"
@@ -49,17 +47,12 @@ export function VideoDialog({ video, collections, canEdit, canEditDetails, busy,
         : <>
           {author && <p className="video-author">{author}</p>}
           {notice && <p className="video-demo" role="status">{notice}</p>}
-          {embedSrc && <>
-            <VideoPreviewButton id="details-preview" expanded={previewOpen} onToggle={() => setPreviewOpen((open) => !open)} />
-            <div id="details-preview" className="dialog-player" hidden={!previewOpen}>
-              {previewOpen && <EmbeddedVideo video={video} src={embedSrc} />}
-            </div>
-          </>}
+          <InlineVideo video={video}/>
           {video.isMock && <p className="video-demo">Демонстрационная карточка</p>}
           <VideoMetrics video={video} full />
           {video.description && <p className="video-description">{video.description}</p>}
           {canEditDetails && <button className="button secondary edit-video-button" type="button" disabled={busy || updating}
-            onClick={() => { setPreviewOpen(false); setEditing(true); }}><Pencil size={16} /> Редактировать карточку</button>}
+            onClick={() => { setEditing(true); }}><Pencil size={16} /> Редактировать карточку</button>}
           <div className="tags">{video.hashtags.map((tag) => <span key={tag}>#{tag}</span>)}</div>
           {canEdit && <div className="dialog-collections">
             <h3><BookmarkPlus size={18} /> Коллекции</h3>

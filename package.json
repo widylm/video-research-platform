@@ -16,7 +16,7 @@
     "cf:preview": "opennextjs-cloudflare preview",
     "cf:deploy": "opennextjs-cloudflare deploy",
     "sync:fashion-radar": "node --experimental-strip-types scripts/fashion-radar-sync.mjs",
-    "test:e2e": "node --experimental-strip-types --test tests/e2e/*.test.mjs",
+    "test:e2e": "node --experimental-strip-types --test --test-concurrency=1 tests/e2e/*.test.mjs",
     "test:cloud-browser": "node --experimental-strip-types --test tests/e2e/cloud-browser.test.mjs && node --experimental-strip-types --test --test-name-pattern=Wrangler tests/e2e/supabase.test.mjs"
   },
   "dependencies": {

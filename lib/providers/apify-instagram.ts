@@ -167,9 +167,13 @@ async function apifyJson(config: ApifyInstagramConfig, path: string, init?: Requ
     ...init,
     headers: { Authorization: `Bearer ${config.token}`, Accept: "application/json", ...init?.headers },
     cache: "no-store",
+    signal: AbortSignal.timeout(25_000),
   }).catch(() => { throw new ApifyInstagramError("Apify недоступен. Попробуйте ещё раз."); });
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new ApifyInstagramError(`Apify вернул ошибку ${response.status}.`);
+  if (!response.ok) {
+    const detail = text(object(object(body)?.error)?.message)?.slice(0, 300);
+    throw new ApifyInstagramError(`Apify вернул ошибку ${response.status}.${detail ? ` ${detail.replaceAll(config.token, "[скрыто]")}` : ""}`);
+  }
   return body;
 }
 
@@ -195,7 +199,25 @@ export async function readApifyRun(config: ApifyInstagramConfig, runId: string):
 
 export async function readApifyDataset(config: ApifyInstagramConfig, datasetId: string, limit = 10_000): Promise<unknown[]> {
   if (!/^[A-Za-z0-9]{8,32}$/.test(datasetId)) throw new ApifyInstagramError("Некорректный набор данных Apify.");
-  const body = await apifyJson(config, `/v2/datasets/${datasetId}/items?clean=true&format=json&limit=${Math.min(10_000, limit)}`);
-  if (!Array.isArray(body)) throw new ApifyInstagramError("Apify вернул неизвестный формат набора данных.");
-  return body;
+  const rows: unknown[] = [];
+  const maximum = Math.max(1, Math.min(10_000, Math.trunc(limit)));
+  while (rows.length < maximum) {
+    const pageSize = Math.min(1_000, maximum - rows.length);
+    const body = await apifyJson(config,
+      `/v2/datasets/${datasetId}/items?clean=true&format=json&offset=${rows.length}&limit=${pageSize}`);
+    if (!Array.isArray(body)) throw new ApifyInstagramError("Apify вернул неизвестный формат набора данных.");
+    rows.push(...body);
+    if (body.length < pageSize) break;
+  }
+  return rows;
+}
+
+// Discovery includes image posts and carousel owners, even though only videos enter the catalog.
+export function authorsFromInstagramRows(rows: readonly unknown[]): string[] {
+  return Array.from(new Set(rows.flatMap((value) => {
+    const row = object(value);
+    if (!row) return [];
+    const author = text(row.ownerUsername, row.username, object(row.owner)?.username)?.toLowerCase();
+    return author && usernamePattern.test(author) ? [author] : [];
+  })));
 }
