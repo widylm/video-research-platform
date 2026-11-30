@@ -19,6 +19,7 @@ export interface Video {
   views: number | null;
   likes: number | null;
   isMock: boolean;
+  coverUrl?: string;
 }
 
 export function platformVideoTitle(platform: Platform) {

@@ -5,6 +5,7 @@ import {
   CalendarDays, Eye, Film, Heart, LayoutGrid, List, SearchX,
 } from "lucide-react";
 import { officialEmbed, platformNames, sortOptions, videoLabel, type Sort, type Video } from "@/lib/videos";
+import { VideoCover } from "./video-cover";
 import { EmbeddedVideo, VideoPreviewButton } from "./embedded-video";
 
 export const formatNumber = new Intl.NumberFormat("ru-RU");
@@ -80,6 +81,7 @@ function VideoCard({ video, saved, busy, inline, onTogglePreview, onOpen, onFavo
       <FavoriteButton video={video} title={title} saved={saved} busy={busy} onFavorite={onFavorite} />
     </div>
 
+    {!video.isMock && <VideoCover key={video.coverUrl} video={video} onPlay={embed ? onTogglePreview : undefined} />}
     <div className="video-body">
       <h3><button onClick={() => onOpen(video)}>{title}</button></h3>
       <p className="video-byline">

@@ -242,7 +242,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
           }}
         />}
 
-        {section === "authors" && profile && canEdit && <ApifyInstagramCollection key="authors" view="authors" />}
+        {section === "authors" && profile && <ApifyInstagramCollection key="authors" view="authors" canCollect={canEdit} />}
         {section === "pilot" && (apifyInstagram ? <ApifyInstagramCollection key="discover" />
           : cloudBrowserSearch ? <CloudBrowserSearch />
           : profile && canEdit ? <ApifyInstagramCollection key="discover" />

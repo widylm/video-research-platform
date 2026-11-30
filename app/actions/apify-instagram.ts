@@ -1,5 +1,6 @@
 "use server";
 
+import { coverBucket, fetchInstagramCover } from "@/lib/video-covers";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import {
@@ -28,7 +29,7 @@ const jobSchema = z.discriminatedUnion("stage", [
 ]);
 
 export type InstagramCreator = Readonly<{
-  username: string; discoveredFrom: string; firstSeenAt: string;
+  username: string; discoveredFrom: string; hashtags: string[]; firstSeenAt: string;
   lastSeenAt: string; lastCollectedAt: string | null;
 }>;
 type CollectionRequest = z.infer<typeof jobSchema>;
@@ -44,24 +45,36 @@ export type InstagramCollectionProgress = Readonly<{
 type ActionResult<T> = { data: T } | { error: string };
 const terminalFailures = new Set(["FAILED", "TIMED-OUT", "ABORTED"]);
 
-async function editorWorkspace() {
+async function teamWorkspace() {
   const session = await workspace();
   if (session.mode !== "team") throw new ApifyInstagramError("Войдите в рабочее пространство.");
+  return session;
+}
+
+async function editorWorkspace() {
+  const session = await teamWorkspace();
   if (session.profile.role === "viewer") throw new ApifyInstagramError("Сбор доступен администраторам и участникам.");
   return session;
 }
 
 async function readCreators(session: Awaited<ReturnType<typeof editorWorkspace>>): Promise<InstagramCreator[]> {
   const { data, error } = await session.supabase.from("instagram_creators")
-    .select("username, discovered_from, first_seen_at, last_seen_at, last_collected_at")
+    .select("username, discovered_from, discovered_hashtags, first_seen_at, last_seen_at, last_collected_at")
     .eq("active", true).order("last_seen_at", { ascending: false }).limit(500);
   if (error) throw error;
-  return (data ?? []).map((row) => ({ username: row.username, discoveredFrom: row.discovered_from,
+  return (data ?? []).map((row) => ({ username: row.username, discoveredFrom: row.discovered_from, hashtags: row.discovered_hashtags ?? [],
     firstSeenAt: row.first_seen_at, lastSeenAt: row.last_seen_at, lastCollectedAt: row.last_collected_at }));
 }
 
-async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, videos: readonly BulkVideo[], source: string) {
+async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, videos: readonly BulkVideo[], source: string, rows: readonly unknown[]) {
   let saved = 0;
+  const covers = new Map<string,unknown>();
+  for (const value of rows) {
+    if (!value || typeof value !== "object") continue;
+    const row = value as Record<string,unknown>;
+    const id = row.shortCode ?? row.shortcode ?? row.code;
+    if (typeof id === "string") covers.set(id, row.displayUrl ?? row.thumbnailUrl ?? row.display_url);
+  }
   const sourceHashtag = normalizeInstagramHashtag(source) ?? "profile";
   for (let offset = 0; offset < videos.length; offset += 10) {
     const results = await Promise.all(videos.slice(offset, offset + 10).map(async (video) => {
@@ -77,6 +90,11 @@ async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, 
         p_likes: video.likes, p_source_hashtag: sourceHashtag,
       });
       if (collected.error) throw new ApifyInstagramError("Не все ролики сохранены. Повторите проверку задания: уже записанные ролики не создадут дубли.");
+      if (typeof collected.data === "string" && covers.has(video.externalId)) {
+        const bytes = await fetchInstagramCover(covers.get(video.externalId));
+        if (bytes) await session.supabase.storage.from(coverBucket).upload(`${collected.data}.jpg`, bytes,
+          { contentType:"image/jpeg", upsert:false }); // Preserve a manually chosen cover.
+      }
       return true;
     }));
     saved += results.filter(Boolean).length;
@@ -89,7 +107,7 @@ function message(error: unknown) {
 }
 
 export async function listInstagramCreators(): Promise<ActionResult<InstagramCreator[]>> {
-  try { return { data: await readCreators(await editorWorkspace()) }; }
+  try { return { data: await readCreators(await teamWorkspace()) }; }
   catch (error) { return { error: message(error) }; }
 }
 
@@ -175,7 +193,7 @@ export async function pollInstagramCollection(input: unknown): Promise<ActionRes
       p_usernames: authors, p_source_hashtag: request.hashtag || "profile",
     });
     if (creatorsError) throw new ApifyInstagramError("Не удалось сохранить библиотеку авторов. Повторите проверку задания.");
-    const saved = await saveVideos(session, videos, request.hashtag || "profile");
+    const saved = await saveVideos(session, videos, request.hashtag || "profile", rows);
     if (request.stage === "profiles") {
       const { error: updateError } = await session.supabase.from("instagram_creators")
         .update({ last_collected_at: new Date().toISOString() }).eq("username", request.author);

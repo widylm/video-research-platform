@@ -4,6 +4,8 @@ import { BookmarkPlus, Check, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Collection } from "@/lib/library";
 import { officialEmbed, videoLabel, type Video } from "@/lib/videos";
+import { VideoCover } from "./video-cover";
+import { UploadVideoCover } from "./upload-video-cover";
 import { EditVideoForm } from "./edit-video-form";
 import { EmbeddedVideo, VideoPreviewButton } from "./embedded-video";
 import { PlatformBadge, VideoMetrics } from "./video-results";
@@ -49,6 +51,8 @@ export function VideoDialog({ video, collections, canEdit, canEditDetails, busy,
         : <>
           {author && <p className="video-author">{author}</p>}
           {notice && <p className="video-demo" role="status">{notice}</p>}
+          {!video.isMock && <VideoCover key={video.coverUrl} video={video} onPlay={embedSrc ? () => setPreviewOpen((open) => !open) : undefined} />}
+          {canEditDetails && <UploadVideoCover id={video.id} onSaved={(coverUrl) => onUpdated({...video,coverUrl})}/>}
           {embedSrc && <>
             <VideoPreviewButton id="details-preview" expanded={previewOpen} onToggle={() => setPreviewOpen((open) => !open)} />
             <div id="details-preview" className="dialog-player" hidden={!previewOpen}>

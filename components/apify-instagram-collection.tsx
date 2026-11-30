@@ -10,9 +10,10 @@ import type { Video } from "@/lib/videos";
 
 const formatter = new Intl.NumberFormat("ru-RU");
 
-export function ApifyInstagramCollection({ view = "discover" }: { view?: "discover" | "authors" }) {
+export function ApifyInstagramCollection({ view = "discover", canCollect = true }: { view?: "discover" | "authors"; canCollect?: boolean }) {
   const [platform, setPlatform] = useState<"instagram" | "tiktok">("instagram");
   const [creators, setCreators] = useState<InstagramCreator[]>([]);
+  const [hashtagGroup, setHashtagGroup] = useState("");
   const [author, setAuthor] = useState("");
   const [job, setJob] = useState<InstagramCollectionJob | null>(null);
   const [message, setMessage] = useState("");
@@ -26,11 +27,11 @@ export function ApifyInstagramCollection({ view = "discover" }: { view?: "discov
     if ("data" in result) { setCreators(result.data); setAuthor((current) => current || result.data[0]?.username || ""); }
     else setError(result.error);
   });
-    void pendingInstagramCollections().then((result) => {
+    if (canCollect) void pendingInstagramCollections().then((result) => {
       if ("data" in result) setPending(result.data);
       else setError(result.error);
     });
-  }, []);
+  }, [canCollect]);
 
   const accept = useCallback((progress: InstagramCollectionProgress) => {
     if (progress.state === "running") { setJob(progress.job); setPending((jobs) => jobs.some((entry) => entry.id === progress.job.id) ? jobs : [...jobs, progress.job]); setMessage(progress.message); return; }
@@ -66,14 +67,17 @@ export function ApifyInstagramCollection({ view = "discover" }: { view?: "discov
   async function collect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = new FormData(event.currentTarget);
     setStarting(true); setError(""); setSummary(""); setVideos([]);
-    const result = await collectInstagramAuthorVideos({ author, days: Number(form.get("days")),
+    const result = await collectInstagramAuthorVideos({ author: selectedAuthor, days: Number(form.get("days")),
       perAuthorLimit: Number(form.get("perAuthorLimit")), hashtag: String(form.get("hashtagFilter") ?? "") })
       .catch(() => ({ error: "Связь прервалась. Обновите список заданий перед повторным запуском." }));
     setStarting(false); if ("error" in result) setError(result.error); else accept(result.data);
   }
 
   const busy = starting || job !== null;
-  const currentCreator = creators.find((creator) => creator.username === author);
+  const groups = Array.from(new Set(creators.flatMap((creator) => creator.hashtags))).sort((a,b) => a.localeCompare(b));
+  const visibleCreators = hashtagGroup ? creators.filter((creator) => creator.hashtags.includes(hashtagGroup)) : creators;
+  const selectedAuthor = visibleCreators.some((creator) => creator.username === author) ? author : visibleCreators[0]?.username ?? "";
+  const currentCreator = creators.find((creator) => creator.username === selectedAuthor);
   async function refreshJobs() {
     const result = await pendingInstagramCollections();
     if ("data" in result) setPending(result.data); else setError(result.error);
@@ -101,22 +105,26 @@ export function ApifyInstagramCollection({ view = "discover" }: { view?: "discov
 
       {view === "authors" && <>
       <section className="panel pilot-form">
-        <h2>Библиотека авторов · {creators.length}</h2>
-        <p>Авторы сохраняются между сеансами. Выберите аккаунт для сбора его Reels.</p>
+        <h2>Библиотека авторов · {visibleCreators.length}</h2>
+        <p>Общая библиотека команды. Выберите хэштег и аккаунт для сбора Reels.</p>
+        <label>Авторы по хэштегу<select value={hashtagGroup} disabled={busy} onChange={(event) => setHashtagGroup(event.target.value)}>
+          <option value="">Все хэштеги · {creators.length}</option>
+          {groups.map((tag) => <option key={tag} value={tag}>#{tag} · {creators.filter((creator) => creator.hashtags.includes(tag)).length}</option>)}
+        </select></label>
         {!creators.length && <p>Найдите авторов в разделе «Массовый поиск».</p>}
         <div className="source-picker" role="group" aria-label="Авторы">
-          {creators.map((creator) => <button key={creator.username} className="source-button"
-            aria-pressed={creator.username === author} disabled={busy} onClick={() => setAuthor(creator.username)}>@{creator.username}</button>)}
+          {visibleCreators.map((creator) => <button key={creator.username} className="source-button"
+            aria-pressed={creator.username === selectedAuthor} disabled={busy} onClick={() => setAuthor(creator.username)}>@{creator.username}</button>)}
         </div>
-        {currentCreator && <p>Источник: #{currentCreator.discoveredFrom}. Последний сбор: {currentCreator.lastCollectedAt
+        {currentCreator && <p>Хэштеги: {currentCreator.hashtags.map((tag) => `#${tag}`).join(", ") || "не указаны"}. Последний сбор: {currentCreator.lastCollectedAt
           ? new Date(currentCreator.lastCollectedAt).toLocaleString("ru-RU") : "ещё не запускался"}.</p>}
       </section>
-      <form className="panel pilot-form" onSubmit={collect}>
+      {canCollect && <form className="panel pilot-form" onSubmit={collect}>
         <h2>2. Собрать ролики выбранного автора</h2>
         <div className="pilot-fields">
-          <label>Автор<select value={author} onChange={(event) => setAuthor(event.target.value)} required disabled={busy || !creators.length}>
-            {!creators.length && <option value="">Сначала найдите авторов</option>}
-            {creators.map((creator) => <option value={creator.username} key={creator.username}>@{creator.username}</option>)}
+          <label>Автор<select value={selectedAuthor} onChange={(event) => setAuthor(event.target.value)} required disabled={busy || !visibleCreators.length}>
+            {!visibleCreators.length && <option value="">Сначала найдите авторов</option>}
+            {visibleCreators.map((creator) => <option value={creator.username} key={creator.username}>@{creator.username}</option>)}
           </select></label>
           <label>Период<select name="days" defaultValue="90" disabled={busy}>
             <option value="7">Неделя</option><option value="10">10 дней</option><option value="30">Месяц</option>
@@ -128,19 +136,19 @@ export function ApifyInstagramCollection({ view = "discover" }: { view?: "discov
           </select></label>
         </div>
         <div className="pilot-actions"><span>Сначала сохраняем все ролики в каталог, затем применяем фильтр.</span>
-          <button className="button primary" type="submit" disabled={busy || !author}>{busy ? "Собираем…" : "Собрать ролики"}</button></div>
-      </form>
+          <button className="button primary" type="submit" disabled={busy || !selectedAuthor}>{busy ? "Собираем…" : "Собрать ролики"}</button></div>
+      </form>}
       </>}
     </>}
 
-    <section className="panel pilot-form">
+    {canCollect && ((pending.length > 0 || job) ? <section className="panel pilot-form">
       <h2>Незавершённые задания</h2>
       <p>После закрытия вкладки Apify продолжает сбор. Возобновите проверку, чтобы сохранить результат в каталог.</p>
       <button className="button quiet" type="button" disabled={busy} onClick={() => void refreshJobs()}>Обновить задания</button>
       {pending.map((entry) => <button className="button quiet" type="button" key={entry.id} disabled={busy}
         onClick={() => { setError(""); setJob(entry); }}>Продолжить задание {entry.id.slice(0, 8)}</button>)}
       {error && job === null && pending.length === 0 && <p>Обновите задания, прежде чем запускать сбор повторно.</p>}
-    </section>
+    </section> : <button className="button quiet" type="button" disabled={busy} onClick={() => void refreshJobs()}>Проверить незавершённые задания</button>)}
     {message && <p className="notice" role="status">{message}</p>}
     {error && <p className="notice error" role="alert">{error}</p>}
     {summary && <p className="notice" role="status">{summary}</p>}

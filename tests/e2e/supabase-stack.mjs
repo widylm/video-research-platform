@@ -40,7 +40,7 @@ async function listen(server) {
 
 function gateway(authPort, restPort, coverRequests) {
   return createServer((incoming, outgoing) => {
-    if (/^\/(?:storage\/v1\b|rest\/v1\/rpc\/saved_video_cover_versions\b)/.test(incoming.url)) {
+    if (/^\/(?:storage\/v1\b)/.test(incoming.url)) {
       coverRequests.push(new URL(incoming.url, "http://localhost").pathname);
       return outgoing.writeHead(503).end();
     }
@@ -158,6 +158,8 @@ export async function startSupabaseStack({ legacyCatalog = false } = {}) {
     sql(await readFile(join(repo, "supabase/migrations/20261130000100_instagram_collection.sql"), "utf8"));
     // The legacy workspace suite retains its historical mock fixtures; the Instagram suite tests the production migration.
     if (!legacyCatalog) sql(await readFile(join(repo, "supabase/migrations/20261130191112_reliable_instagram_catalog.sql"), "utf8"));
+
+    sql(await readFile(join(repo, "supabase/migrations/20261130192801_instagram_creator_hashtags.sql"), "utf8"));
 
     const profiles = {
       admin: "Администратор тестовой команды",

@@ -16,6 +16,13 @@ test("creator library, resumable jobs, ingestion and top-200 respect team roles"
     assert.equal(creators.length, 2);
     assert.ok(creators.every((creator) => creator.last_collected_at === null));
     const firstSeen = creators[0].first_seen_at;
+    assert.equal((await (await stack.restAs("viewer", "instagram_creators?select=*")).json()).length,2);
+    const grouped = await stack.restAs("member", "rpc/register_instagram_creators", {method:"POST",body:JSON.stringify({
+      p_usernames:["creator.one"],p_source_hashtag:"aishortfilm"
+    })});
+    assert.equal(grouped.status,204);
+    const multi = await (await stack.restAs("member", "instagram_creators?username=eq.creator.one")).json();
+    assert.deepEqual(multi[0].discovered_hashtags,["aidrama","aishortfilm"]);
     await register("member");
     const again = await (await stack.restAs("member", `instagram_creators?username=eq.${creators[0].username}`)).json();
     assert.equal(again[0].first_seen_at, firstSeen);
@@ -54,6 +61,11 @@ test("creator library, resumable jobs, ingestion and top-200 respect team roles"
     await page.getByRole("button", { name: "Авторы", exact: true }).click();
     await page.getByRole("heading", {name: "Библиотека авторов · 2"}).waitFor();
     await page.getByRole("button", {name: "@creator.one",exact: true}).waitFor();
+    await page.getByLabel("Авторы по хэштегу").selectOption("aishortfilm");
+    await page.getByRole("heading", {name: "Библиотека авторов · 1"}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"@creator.two",exact:true}).count(),0);
+    await page.getByLabel("Авторы по хэштегу").selectOption("aidrama");
+    await page.getByRole("heading", {name: "Библиотека авторов · 2"}).waitFor();
     await page.reload();
     await page.getByRole("button", {name: "Авторы",exact: true}).click();
     await page.getByRole("heading", {name: "Библиотека авторов · 2"}).waitFor();
