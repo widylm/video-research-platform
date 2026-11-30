@@ -21,7 +21,7 @@ import { VideoResults } from "./video-results";
 
 const sections = {
   search: { label: "Поиск видео", icon: Search, subtitle: "Исследуйте демонстрационные карточки коротких видео для TikTok и Instagram." },
-  pilot: { label: "Массовый поиск", icon: FlaskConical, subtitle: "Проверьте пакетный поиск TikTok и Instagram Reels на тестовых данных." },
+  pilot: { label: "Массовый поиск", icon: FlaskConical, subtitle: "Находите авторов и сохраняйте их ролики в общий каталог." },
   favorites: { label: "Избранное", icon: Heart, subtitle: "Личная подборка видео, которые вы сохранили." },
   collections: { label: "Коллекции", icon: Folder, subtitle: "Собирайте видео по темам и делитесь подборками с командой." },
 } as const;
@@ -225,7 +225,8 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
             <h1>{title}</h1>
             <p>{activeCollection ? (activeCollection.shared ? "Коллекция для команды" : "Личная коллекция")
               : section === "search" && profile ? "Ищите видео, сохранённые в каталоге команды."
-                : section === "pilot" && cloudBrowserSearch ? "Проверьте облачный поиск на разрешённом тестовом источнике."
+                : section === "pilot" && apifyInstagram ? "Instagram и TikTok разделены. Сначала найдите авторов, затем соберите их ролики."
+                  : section === "pilot" && cloudBrowserSearch ? "Проверьте облачный поиск на разрешённом тестовом источнике."
                   : sections[section].subtitle}</p>
           </div>
           {profile && canEdit && section !== "pilot" && <button className="button primary" type="button" disabled={sessionBusy}
