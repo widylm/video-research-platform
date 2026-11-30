@@ -155,6 +155,9 @@ export async function startSupabaseStack() {
     sql(await readFile(join(repo, "supabase/migrations/20261119000100_saved_public_videos.sql"), "utf8"));
     sql(await readFile(join(repo, "supabase/migrations/20261119000200_edit_video_metadata.sql"), "utf8"));
 
+    sql(await readFile(join(repo, "supabase/migrations/20261130000100_instagram_collection.sql"), "utf8"));
+    sql(await readFile(join(repo, "supabase/migrations/20261130191112_reliable_instagram_catalog.sql"), "utf8"));
+
     const profiles = {
       admin: "Администратор тестовой команды",
       member: "Участник тестовой команды",
@@ -304,7 +307,7 @@ KADR_FASHION_RADAR_ENABLED=1\nKADR_FASHION_RADAR_DB_URL=${databaseUrl}\n`, { mod
       return { url, logs: () => redact(log) };
     }
 
-    return { appUrl, users, restAs, coverRequests, stop, startRadarReceiver, startCloudBrowser };
+    return { appUrl, users, restAs, sql, coverRequests, stop, startRadarReceiver, startCloudBrowser };
   } catch (error) {
     try {
       await stop();

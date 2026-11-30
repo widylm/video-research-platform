@@ -66,7 +66,7 @@ export function SearchForm({ query, demo, busy, onChange, onSearch }: SearchForm
           onChange={(event) => field("to", event.target.value)}
         /></label>
         <label>Макс. видео<input key={query.limit} name="limit" type="number"
-          min={1} max={100} step={1} defaultValue={query.limit} /></label>
+          min={1} max={200} step={1} defaultValue={query.limit} /></label>
         <label>Мин. просмотров<input key={query.minViews} name="minViews" type="number"
           min={0} max={Number.MAX_SAFE_INTEGER} step={1} defaultValue={query.minViews ?? undefined} /></label>
         <label>Мин. лайков<input key={query.minLikes} name="minLikes" type="number"

@@ -22,6 +22,7 @@ import { VideoResults } from "./video-results";
 const sections = {
   search: { label: "Поиск видео", icon: Search, subtitle: "Исследуйте демонстрационные карточки коротких видео для TikTok и Instagram." },
   pilot: { label: "Массовый поиск", icon: FlaskConical, subtitle: "Находите авторов и сохраняйте их ролики в общий каталог." },
+  authors: { label: "Авторы", icon: Users, subtitle: "Библиотека найденных авторов и сбор их роликов за выбранный период." },
   favorites: { label: "Избранное", icon: Heart, subtitle: "Личная подборка видео, которые вы сохранили." },
   collections: { label: "Коллекции", icon: Folder, subtitle: "Собирайте видео по темам и делитесь подборками с командой." },
 } as const;
@@ -229,7 +230,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
                   : section === "pilot" && cloudBrowserSearch ? "Проверьте облачный поиск на разрешённом тестовом источнике."
                   : sections[section].subtitle}</p>
           </div>
-          {profile && canEdit && section !== "pilot" && <button className="button primary" type="button" disabled={sessionBusy}
+          {profile && canEdit && section !== "pilot" && section !== "authors" && <button className="button primary" type="button" disabled={sessionBusy}
             onClick={() => setAdding(true)}><Plus size={18} /> Добавить видео</button>}
         </div>
 
@@ -241,7 +242,8 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
           }}
         />}
 
-        {section === "pilot" && (apifyInstagram ? <ApifyInstagramCollection />
+        {section === "authors" && profile && canEdit && <ApifyInstagramCollection key="authors" view="authors" />}
+        {section === "pilot" && (profile && canEdit ? <ApifyInstagramCollection key="discover" />
           : cloudBrowserSearch ? <CloudBrowserSearch />
           : <BulkSearchPilot key={profile?.id ?? "demo"} profileId={profile?.id} />)}
 
@@ -264,7 +266,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
         />}
 
         {error && !selected && <p className="notice error" role="alert">{error}</p>}
-        {section !== "pilot" && (section !== "collections" || activeCollection) && <section className="results-section" aria-label="Видео">
+        {section !== "pilot" && section !== "authors" && (section !== "collections" || activeCollection) && <section className="results-section" aria-label="Видео">
           {section === "search" && <h2>{profile ? "Результаты по каталогу" : "Результаты поиска"}</h2>}
           <VideoResults key={activeCollection?.id ?? section}
             videos={sorted} favorites={library.favorites} view={view}

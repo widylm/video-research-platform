@@ -68,3 +68,10 @@ test("filters after collection and sorts by views", () => {
   const result = filterInstagramPool(videos, "#aidrama", 90);
   assert.deepEqual(result.map(({ externalId }) => externalId), ["DJVQKOrP5WL", "DfDdHY1sqhw"]);
 });
+
+test("discovers authors from image posts independently of the reel catalog", async () => {
+  const { authorsFromInstagramRows } = await import("../../lib/providers/apify-instagram.ts");
+  const rows = [{type: "Image", ownerUsername: "Photo.Creator"}, {owner: {username: "photo.creator"}}, {error: "not found"}];
+  assert.deepEqual(authorsFromInstagramRows(rows), ["photo.creator"]);
+  assert.deepEqual(normalizeApifyInstagramRows(rows), []);
+});
