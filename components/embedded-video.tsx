@@ -45,8 +45,8 @@ export function EmbeddedVideo({ video, src }: { video: Video; src: string }) {
 
   return <>
     {!showFallback && <iframe ref={frame} className="official-embed" src={src} title={`Видео ${platformNames[video.platform]}`}
-      allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen
-      referrerPolicy="strict-origin-when-cross-origin" onError={() => setStatus("player")} />}
+      allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen
+      loading="lazy" referrerPolicy="strict-origin-when-cross-origin" onError={() => setStatus("player")} />}
     <div className="player-links">
       <a href={video.url ?? src} target="_blank" rel="noreferrer" className="external-link">
         Открыть в {platformNames[video.platform]} <ExternalLink size={15} />

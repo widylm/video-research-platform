@@ -1,6 +1,5 @@
 "use server";
 
-import { coverBucket, fetchInstagramCover } from "@/lib/video-covers";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import {
@@ -66,15 +65,8 @@ async function readCreators(session: Awaited<ReturnType<typeof editorWorkspace>>
     firstSeenAt: row.first_seen_at, lastSeenAt: row.last_seen_at, lastCollectedAt: row.last_collected_at }));
 }
 
-async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, videos: readonly BulkVideo[], source: string, rows: readonly unknown[]) {
+async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, videos: readonly BulkVideo[], source: string) {
   let saved = 0;
-  const covers = new Map<string,unknown>();
-  for (const value of rows) {
-    if (!value || typeof value !== "object") continue;
-    const row = value as Record<string,unknown>;
-    const id = row.shortCode ?? row.shortcode ?? row.code;
-    if (typeof id === "string") covers.set(id, row.displayUrl ?? row.thumbnailUrl ?? row.display_url);
-  }
   const sourceHashtag = normalizeInstagramHashtag(source) ?? "profile";
   for (let offset = 0; offset < videos.length; offset += 10) {
     const results = await Promise.all(videos.slice(offset, offset + 10).map(async (video) => {
@@ -83,18 +75,13 @@ async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, 
       const firstLine = description.split(/\r?\n/, 1)[0]?.trim();
       const title = (video.originalTitle ?? firstLine ?? platformVideoTitle(video.platform)).slice(0, 120)
         || platformVideoTitle(video.platform);
-      const collected = await session.supabase.rpc("upsert_collected_instagram_video", {
+      const collected = await session.supabase.rpc("upsert_collected_instagram_video_with_metrics", {
         p_external_id: video.externalId, p_url: video.url, p_author: video.author, p_title: title,
         p_description: description, p_hashtags: (video.hashtags ?? []).slice(0, 30),
         p_published_at: video.publishedAt?.slice(0, 10) ?? null, p_views: video.views,
-        p_likes: video.likes, p_source_hashtag: sourceHashtag,
+        p_likes: video.likes, p_source_hashtag: sourceHashtag, p_comments: video.comments,
       });
       if (collected.error) throw new ApifyInstagramError("Не все ролики сохранены. Повторите проверку задания: уже записанные ролики не создадут дубли.");
-      if (typeof collected.data === "string" && covers.has(video.externalId)) {
-        const bytes = await fetchInstagramCover(covers.get(video.externalId));
-        if (bytes) await session.supabase.storage.from(coverBucket).upload(`${collected.data}.jpg`, bytes,
-          { contentType:"image/jpeg", upsert:false }); // Preserve a manually chosen cover.
-      }
       return true;
     }));
     saved += results.filter(Boolean).length;
@@ -193,7 +180,7 @@ export async function pollInstagramCollection(input: unknown): Promise<ActionRes
       p_usernames: authors, p_source_hashtag: request.hashtag || "profile",
     });
     if (creatorsError) throw new ApifyInstagramError("Не удалось сохранить библиотеку авторов. Повторите проверку задания.");
-    const saved = await saveVideos(session, videos, request.hashtag || "profile", rows);
+    const saved = await saveVideos(session, videos, request.hashtag || "profile");
     if (request.stage === "profiles") {
       const { error: updateError } = await session.supabase.from("instagram_creators")
         .update({ last_collected_at: new Date().toISOString() }).eq("username", request.author);

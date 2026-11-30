@@ -6,9 +6,11 @@ import {
   collectInstagramAuthorVideos, discoverInstagramCreators, listInstagramCreators, pendingInstagramCollections, pollInstagramCollection,
   type InstagramCollectionJob, type InstagramCollectionProgress, type InstagramCreator,
 } from "@/app/actions/apify-instagram";
+import { InlineVideo } from "./inline-video";
+import { VideoMetrics } from "./video-results";
+import { MetricHighlightSettings } from "./metric-highlights";
 import type { Video } from "@/lib/videos";
 
-const formatter = new Intl.NumberFormat("ru-RU");
 
 export function ApifyInstagramCollection({ view = "discover", canCollect = true }: { view?: "discover" | "authors"; canCollect?: boolean }) {
   const [platform, setPlatform] = useState<"instagram" | "tiktok">("instagram");
@@ -154,11 +156,12 @@ export function ApifyInstagramCollection({ view = "discover", canCollect = true 
     {summary && <p className="notice" role="status">{summary}</p>}
     {videos.length > 0 && <section className="results-section" aria-label="Результаты Instagram">
       <div className="pilot-result-summary"><span>В выдаче: {videos.length}</span><span>По просмотрам</span></div>
+      <MetricHighlightSettings/>
       <div className="video-grid">{videos.map((video) => <article className="panel pilot-card" key={video.id}>
         <h3>{video.title || "Публикация Instagram"}</h3><span className="video-author">@{video.author}</span>
         {video.description && <p>{video.description}</p>}
-        <dl className="pilot-metadata"><div><dt>Просмотры</dt><dd>{video.views === null ? "Нет данных" : formatter.format(video.views)}</dd></div>
-          <div><dt>Лайки</dt><dd>{video.likes === null ? "Нет данных" : formatter.format(video.likes)}</dd></div></dl>
+        <InlineVideo video={video}/>
+        <VideoMetrics video={video}/>
         {video.url && <a href={video.url} target="_blank" rel="noreferrer">Открыть в Instagram</a>}
       </article>)}</div>
     </section>}

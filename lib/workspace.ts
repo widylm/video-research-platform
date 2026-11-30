@@ -1,6 +1,5 @@
 import "server-only";
 
-import { withVideoCovers } from "@/lib/video-covers";
 import type { Collection, Library, LibraryCommand } from "@/lib/library";
 import { currentProfile, serverSupabase, type Profile, type Supabase } from "@/lib/supabase";
 import { searchTerms, tagTerms } from "@/lib/video-entry";
@@ -14,7 +13,7 @@ export async function workspace() {
   return { mode: "team", supabase, profile } as const;
 }
 
-export const videoColumns = "id, platform, external_id, url, author, title, description, hashtags, published_at, views, likes, is_mock";
+export const videoColumns = "id, platform, external_id, url, author, title, description, hashtags, published_at, views, likes, comments, is_mock";
 export type VideoRow = Omit<Video, "externalId" | "publishedAt" | "isMock"> & {
   external_id: string;
   published_at: string | null;
@@ -30,11 +29,11 @@ type CollectionRow = {
 };
 
 export function toVideo({
-  id, platform, external_id, url, author, title, description, hashtags, published_at, views, likes, is_mock,
+  id, platform, external_id, url, author, title, description, hashtags, published_at, views, likes, comments, is_mock,
 }: VideoRow): Video {
   return {
     id, platform, externalId: external_id, url, author, title, description, hashtags,
-    publishedAt: published_at, views, likes, isMock: is_mock,
+    publishedAt: published_at, views, likes, comments: comments ?? null, isMock: is_mock,
   };
 }
 
@@ -52,7 +51,7 @@ export async function searchCatalog(supabase: Supabase, query: SearchQuery): Pro
   }).select(videoColumns).returns<VideoRow[]>();
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Unexpected catalog response.");
-  return withVideoCovers(supabase, data.map(toVideo));
+  return data.map(toVideo);
 }
 
 export type SavedVideoRow = { video: VideoRow; created: boolean };
@@ -87,8 +86,7 @@ export async function readLibrary(supabase: Supabase): Promise<Library> {
     videoIds: ids(row.collection_videos),
   }));
 
-  const covered = await withVideoCovers(supabase, Object.values(videos));
-  return { favorites: favoriteIds, collections: collectionList, videos: Object.fromEntries(covered.map((video) => [video.id, video])) };
+  return { favorites: favoriteIds, collections: collectionList, videos };
 }
 
 export async function changeLibrary(

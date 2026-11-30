@@ -1,15 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import {
-  CalendarDays, Eye, Film, Heart, LayoutGrid, List, SearchX,
+  CalendarDays, Eye, Film, Heart, LayoutGrid, List, SearchX, MessageCircle,
 } from "lucide-react";
-import { officialEmbed, platformNames, sortOptions, videoLabel, type Sort, type Video } from "@/lib/videos";
-import { VideoCover } from "./video-cover";
-import { EmbeddedVideo, VideoPreviewButton } from "./embedded-video";
+import { platformNames, sortOptions, videoLabel, type Sort, type Video } from "@/lib/videos";
+import { InlineVideo } from "./inline-video";
+import { MetricHighlightSettings, useMetricHighlights } from "./metric-highlights";
+import { metricTone } from "@/lib/metric-highlights";
 
 export const formatNumber = new Intl.NumberFormat("ru-RU");
-const compact = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeZone: "UTC" });
 
 export function PlatformBadge({ platform }: { platform: Video["platform"] }) {
@@ -25,16 +24,19 @@ function count(value: number | null, formatter = formatNumber) {
   return value === null ? "Нет данных" : formatter.format(value);
 }
 
+const metricLabels={views:"Просмотры",likes:"Лайки",comments:"Комментарии"} as const;
+export function MetricNumber({metric,value,labelled=false}:{metric:keyof typeof metricLabels;value:number|null|undefined;labelled?:boolean}){
+  const {thresholds}=useMetricHighlights();
+  const label=metricLabels[metric];
+  return <span className={`metric-value ${metricTone(value,thresholds[metric])}`} aria-label={`${label}: ${count(value??null)}`}>
+    {labelled && `${label}: `}<strong>{count(value??null)}</strong>
+  </span>;
+}
 export function VideoMetrics({ video, full = false }: { video: Video; full?: boolean }) {
-  const number = full ? formatNumber : compact;
-  if (!full && video.views === null && video.likes === null) return null;
   return <div className="video-metrics">
-    {(full || video.views !== null) && <span title="Просмотры" aria-label={`Просмотры: ${count(video.views)}`}>
-      <Eye size={16} aria-hidden="true" /> {count(video.views, number)}
-    </span>}
-    {(full || video.likes !== null) && <span title="Лайки" aria-label={`Лайки: ${count(video.likes)}`}>
-      <Heart size={15} aria-hidden="true" /> {count(video.likes, number)}
-    </span>}
+    <span><Eye size={16} aria-hidden="true"/><MetricNumber metric="views" value={video.views} labelled/></span>
+    <span><Heart size={15} aria-hidden="true"/><MetricNumber metric="likes" value={video.likes} labelled/></span>
+    <span><MessageCircle size={15} aria-hidden="true"/><MetricNumber metric="comments" value={video.comments} labelled/></span>
     {full && <span><CalendarDays size={16} aria-hidden="true" /><PublicationDate value={video.publishedAt} /></span>}
   </div>;
 }
@@ -68,20 +70,15 @@ function FavoriteButton({ video, title, saved, busy, onFavorite }: {
 
 type EntryProps = Pick<Props, "busy" | "onOpen" | "onFavorite"> & { video: Video; saved: boolean };
 
-function VideoCard({ video, saved, busy, inline, onTogglePreview, onOpen, onFavorite }: EntryProps & {
-  inline: boolean;
-  onTogglePreview: () => void;
-}) {
+function VideoCard({ video, saved, busy, onOpen, onFavorite }: EntryProps) {
   const { title, author } = videoLabel(video);
-  const embed = officialEmbed(video);
-
   return <article className="panel video-card">
     <div className="video-card-header">
       <PlatformBadge platform={video.platform} />
       <FavoriteButton video={video} title={title} saved={saved} busy={busy} onFavorite={onFavorite} />
     </div>
 
-    {!video.isMock && <VideoCover key={video.coverUrl} video={video} onPlay={embed ? onTogglePreview : undefined} />}
+    <InlineVideo video={video}/>
     <div className="video-body">
       <h3><button onClick={() => onOpen(video)}>{title}</button></h3>
       <p className="video-byline">
@@ -93,11 +90,7 @@ function VideoCard({ video, saved, busy, inline, onTogglePreview, onOpen, onFavo
         {video.hashtags.slice(0, 3).map((tag) => <span key={tag}>#{tag}</span>)}
       </div>}
       <VideoMetrics video={video} />
-      {embed && <VideoPreviewButton id={`preview-${video.id}`} expanded={inline} onToggle={onTogglePreview} />}
     </div>
-    {embed && <div id={`preview-${video.id}`} className={inline ? "catalog-player" : undefined} hidden={!inline}>
-      {inline && <EmbeddedVideo video={video} src={embed} />}
-    </div>}
   </article>;
 }
 
@@ -108,14 +101,13 @@ function VideoTableRow({ video, saved, busy, onOpen, onFavorite }: EntryProps) {
       {author && <small>{author}</small>}</td>
     <td><PlatformBadge platform={video.platform} /></td>
     <td><PublicationDate value={video.publishedAt} /></td>
-    <td>{count(video.views)}</td><td>{count(video.likes)}</td>
+    <td><MetricNumber metric="views" value={video.views}/></td><td><MetricNumber metric="likes" value={video.likes}/></td><td><MetricNumber metric="comments" value={video.comments}/></td>
     <td><FavoriteButton video={video} title={title} saved={saved} busy={busy} onFavorite={onFavorite} /></td>
   </tr>;
 }
 
 export function VideoResults(props: Props) {
   const { videos, favorites, view, sort, busy, emptyHint, onView, onSort, onOpen, onFavorite } = props;
-  const [inlineId, setInlineId] = useState<string>();
 
   return <>
     <div className="results-toolbar">
@@ -130,22 +122,22 @@ export function VideoResults(props: Props) {
           <button className="icon-button" type="button" title="Плитка" aria-label="Плитка"
             aria-pressed={view === "grid"} onClick={() => onView("grid")}><LayoutGrid size={17} /></button>
           <button className="icon-button" type="button" title="Таблица" aria-label="Таблица"
-            aria-pressed={view === "table"} onClick={() => { setInlineId(undefined); onView("table"); }}><List size={17} /></button>
+            aria-pressed={view === "table"} onClick={() => onView("table")}><List size={17} /></button>
         </div>
       </div>
     </div>
+    <MetricHighlightSettings/>
     {videos.length === 0 ? <div className="panel empty-state">
       <SearchX size={25} /><strong>Здесь пока нет видео</strong><p>{emptyHint}</p>
     </div> : view === "grid" ? <div className="video-grid">
       {videos.map((video) => <VideoCard key={video.id}
-        video={video} saved={favorites.includes(video.id)} busy={busy} inline={inlineId === video.id}
-        onTogglePreview={() => setInlineId((id) => id === video.id ? undefined : video.id)}
-        onOpen={(entry) => { setInlineId(undefined); onOpen(entry); }} onFavorite={onFavorite}
+        video={video} saved={favorites.includes(video.id)} busy={busy}
+        onOpen={onOpen} onFavorite={onFavorite}
       />)}
     </div> : <div className="panel table-scroll" tabIndex={0} role="region" aria-label="Таблица видео">
       <table>
         <thead><tr><th scope="col">Видео</th><th scope="col">Платформа</th><th scope="col">Дата</th>
-          <th scope="col">Просмотры</th><th scope="col">Лайки</th><th scope="col"><span className="sr-only">Избранное</span></th>
+          <th scope="col">Просмотры</th><th scope="col">Лайки</th><th scope="col">Комментарии</th><th scope="col"><span className="sr-only">Избранное</span></th>
         </tr></thead>
         <tbody>{videos.map((video) => <VideoTableRow key={video.id} video={video}
           saved={favorites.includes(video.id)} busy={busy} onOpen={onOpen} onFavorite={onFavorite} />)}</tbody>

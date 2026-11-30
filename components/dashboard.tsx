@@ -11,6 +11,7 @@ import type { Profile } from "@/lib/supabase";
 import { defaultSearch, sortVideos, type SearchQuery, type Sort, type Video } from "@/lib/videos";
 import { AddVideoDialog } from "./add-video-dialog";
 import { ApifyInstagramCollection } from "./apify-instagram-collection";
+import { MetricHighlightProvider } from "./metric-highlights";
 import { Brand } from "./brand";
 import { BulkSearchPilot } from "./bulk-search-pilot";
 import { CloudBrowserSearch } from "./cloud-browser-search";
@@ -185,7 +186,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
   );
   const title = activeCollection?.name ?? sections[section].label;
 
-  return <div className="app-shell">
+  return <MetricHighlightProvider scope={profile?.id ?? "demo"}><div className="app-shell">
     <aside className="sidebar">
       <Brand />
       <nav aria-label="Разделы" className="main-nav">
@@ -319,5 +320,5 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
         kind: "item", collectionId: collection.id, videoId: selected.id, saved,
       })}
     />}
-  </div>;
+  </div></MetricHighlightProvider>;
 }

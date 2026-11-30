@@ -161,6 +161,8 @@ export async function startSupabaseStack({ legacyCatalog = false } = {}) {
 
     sql(await readFile(join(repo, "supabase/migrations/20261130192801_instagram_creator_hashtags.sql"), "utf8"));
 
+    sql(await readFile(join(repo, "supabase/migrations/20261130193938_collected_video_comments.sql"), "utf8"));
+
     const profiles = {
       admin: "Администратор тестовой команды",
       member: "Участник тестовой команды",

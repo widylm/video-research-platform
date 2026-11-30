@@ -18,6 +18,7 @@ export interface Video {
   publishedAt: string | null;
   views: number | null;
   likes: number | null;
+  comments?: number | null;
   isMock: boolean;
   coverUrl?: string;
 }
