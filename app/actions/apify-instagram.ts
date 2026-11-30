@@ -75,11 +75,11 @@ async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, 
       const firstLine = description.split(/\r?\n/, 1)[0]?.trim();
       const title = (video.originalTitle ?? firstLine ?? platformVideoTitle(video.platform)).slice(0, 120)
         || platformVideoTitle(video.platform);
-      const collected = await session.supabase.rpc("upsert_collected_instagram_video_with_metrics", {
+      const collected = await session.supabase.rpc("upsert_collected_instagram_video", {
         p_external_id: video.externalId, p_url: video.url, p_author: video.author, p_title: title,
         p_description: description, p_hashtags: (video.hashtags ?? []).slice(0, 30),
         p_published_at: video.publishedAt?.slice(0, 10) ?? null, p_views: video.views,
-        p_likes: video.likes, p_source_hashtag: sourceHashtag, p_comments: video.comments,
+        p_likes: video.likes, p_source_hashtag: sourceHashtag,
       });
       if (collected.error) throw new ApifyInstagramError("Не все ролики сохранены. Повторите проверку задания: уже записанные ролики не создадут дубли.");
       return true;

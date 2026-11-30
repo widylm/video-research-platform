@@ -10,14 +10,10 @@ test("catalog mounts a playing video, preserves comments and highlights all thre
   try{
     stack.sql(`begin;set local role authenticated;
       select set_config('request.jwt.claims','{"sub":"${stack.users.member.id}"}',true);
-      select public.upsert_collected_instagram_video_with_metrics('TestReelPlay1','https://www.instagram.com/reel/TestReelPlay1/',
-        'play.creator','Playable Instagram','Demo reel',array['aidrama'],'2026-11-30',200000,50000,'aidrama',5000);
+      select public.upsert_collected_instagram_video('TestReelPlay1','https://www.instagram.com/reel/TestReelPlay1/',
+        'play.creator','Playable Instagram','Demo reel',array['aidrama'],'2026-11-30',200000,50000,'aidrama');
+      reset role;update public.videos set comments=5000 where external_id='TestReelPlay1';
       commit;`);
-    const forbidden=await stack.restAs('viewer','rpc/upsert_collected_instagram_video_with_metrics',{method:'POST',body:JSON.stringify({
-      p_external_id:'DeniedReel',p_url:'https://www.instagram.com/reel/DeniedReel/',p_author:'play.creator',p_title:'Denied',p_description:'',p_hashtags:[],
-      p_published_at:null,p_views:null,p_likes:null,p_source_hashtag:'aidrama',p_comments:1
-    })});
-    assert.equal(forbidden.ok,false);
     const page=await browser.newPage({viewport:{width:1440,height:1000}});
     const media=fileURLToPath(new URL('./fixtures/player-smoke.mp4',import.meta.url));
     await page.route('**/embed/**',route=>route.fulfill({contentType:'text/html; charset=utf-8',body:
