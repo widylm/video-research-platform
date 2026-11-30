@@ -52,11 +52,8 @@ export function buildHashtagDiscoveryInput(hashtag: string, limit: number) {
   if (!normalized) throw new ApifyInstagramError("Укажите один корректный хэштег.");
   return {
     directUrls: [`https://www.instagram.com/explore/tags/${encodeURIComponent(normalized)}/`],
-    resultsType: "posts",
+    resultsType: "reels",
     resultsLimit: Math.max(1, Math.min(200, Math.trunc(limit))),
-    search: normalized,
-    searchType: "hashtag",
-    searchLimit: Math.max(1, Math.min(200, Math.trunc(limit))),
     skipPinnedPosts: true,
   };
 }
@@ -170,8 +167,6 @@ async function apifyJson(config: ApifyInstagramConfig, path: string, init?: Requ
     ...init,
     headers: { Authorization: `Bearer ${config.token}`, Accept: "application/json", ...init?.headers },
     cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(25_000),
   }).catch(() => { throw new ApifyInstagramError("Apify недоступен. Попробуйте ещё раз."); });
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new ApifyInstagramError(`Apify вернул ошибку ${response.status}.`);
