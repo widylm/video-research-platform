@@ -10,6 +10,7 @@ import { libraryCommand, type Library, type LibraryCommand } from "@/lib/library
 import type { Profile } from "@/lib/supabase";
 import { defaultSearch, sortVideos, type SearchQuery, type Sort, type Video } from "@/lib/videos";
 import { AddVideoDialog } from "./add-video-dialog";
+import { ApifyInstagramCollection } from "./apify-instagram-collection";
 import { Brand } from "./brand";
 import { BulkSearchPilot } from "./bulk-search-pilot";
 import { CloudBrowserSearch } from "./cloud-browser-search";
@@ -60,11 +61,12 @@ function changeDemoLibrary(library: Library, command: LibraryCommand): Library {
   }
 }
 
-export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowserSearch }: {
+export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowserSearch, apifyInstagram }: {
   initialVideos: Video[];
   initialLibrary: Library;
   profile: Profile | null;
   cloudBrowserSearch?: boolean;
+  apifyInstagram?: boolean;
 }) {
   const [section, setSection] = useState<Section>("search");
   const [draft, setDraft] = useState(defaultSearch);
@@ -238,7 +240,8 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
           }}
         />}
 
-        {section === "pilot" && (cloudBrowserSearch ? <CloudBrowserSearch />
+        {section === "pilot" && (apifyInstagram ? <ApifyInstagramCollection />
+          : cloudBrowserSearch ? <CloudBrowserSearch />
           : <BulkSearchPilot key={profile?.id ?? "demo"} profileId={profile?.id} />)}
 
         {section === "collections" && <Collections

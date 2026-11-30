@@ -1,3 +1,7 @@
 # Leave both empty for the standalone demo.
 SUPABASE_URL=
 SUPABASE_PUBLISHABLE_KEY=
+APIFY_TOKEN=
+# Optional overrides. Defaults use the official apify/instagram-scraper actor.
+KADR_APIFY_DISCOVERY_ACTOR_ID=apify~instagram-scraper
+KADR_APIFY_PROFILE_ACTOR_ID=apify~instagram-scraper
