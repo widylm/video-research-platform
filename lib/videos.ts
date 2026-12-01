@@ -38,7 +38,7 @@ export function platformVideoTitle(platform: Platform) {
 export function videoLabel(video: Video) {
   const fallback = platformVideoTitle(video.platform);
   const legacy = `Видео ${platformNames[video.platform]} · ${video.externalId}`;
-  const manual = video.title === legacy || video.title === fallback ? "" : video.title.trim();
+  const manual = video.title === legacy || video.title === fallback ? "" : video.title?.trim() ?? "";
   const title = manual || video.description.split(/\r?\n/, 1)[0]?.trim() || fallback;
   const author = video.author ? `@${video.author}` : "";
   return { title, author, editableTitle: manual };

@@ -14,9 +14,10 @@ export async function workspace() {
 }
 
 export const videoColumns = "id, platform, external_id, url, author, title, description, hashtags, published_at, views, plays, likes, comments, catalog_removed, is_mock";
-export type VideoRow = Omit<Video, "externalId" | "publishedAt" | "isMock"> & {
+export type VideoRow = Omit<Video, "externalId" | "publishedAt" | "isMock" | "title"> & {
   external_id: string;
   published_at: string | null;
+  title: string | null;
   catalog_removed: boolean;
   is_mock: boolean;
 };
@@ -33,7 +34,7 @@ export function toVideo({
   id, platform, external_id, url, author, title, description, hashtags, published_at, views, plays, likes, comments, catalog_removed, is_mock,
 }: VideoRow): Video {
   return {
-    id, platform, externalId: external_id, url, author, title, description, hashtags,
+    id, platform, externalId: external_id, url, author, title: title ?? "", description, hashtags,
     publishedAt: published_at, views, plays: plays ?? null, likes, comments: comments ?? null,
     catalogRemoved: catalog_removed, isMock: is_mock,
   };
