@@ -18,6 +18,7 @@ const discoveryRequest = z.object({ hashtag, seedLimit: z.number().int().min(10)
 const authorRequest = z.object({
   author: username, days: z.number().int().min(1).max(365),
   perAuthorLimit: z.number().int().min(1).max(200).default(100), hashtag: optionalHashtag,
+  force: z.boolean().default(false),
 });
 const jobSchema = z.discriminatedUnion("stage", [
   z.object({ stage: z.literal("discovering"), runId: z.string().regex(/^[A-Za-z0-9]{8,32}$/),
@@ -38,7 +39,7 @@ export type InstagramCollectionProgress = Readonly<{
 }> | Readonly<{
   state: "complete"; kind: "creators"; creators: InstagramCreator[]; found: number; saved: number;
 }> | Readonly<{
-  state: "complete"; kind: "videos"; author: string; videos: Video[]; collected: number; saved: number;
+  state: "complete"; kind: "videos"; author: string; videos: Video[]; collected: number; saved: number; cached?: boolean;
 }>;
 
 type ActionResult<T> = { data: T } | { error: string };
@@ -65,9 +66,8 @@ async function readCreators(session: Awaited<ReturnType<typeof editorWorkspace>>
     firstSeenAt: row.first_seen_at, lastSeenAt: row.last_seen_at, lastCollectedAt: row.last_collected_at }));
 }
 
-async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, videos: readonly BulkVideo[], source: string) {
+async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, videos: readonly BulkVideo[]) {
   let saved = 0;
-  const sourceHashtag = normalizeInstagramHashtag(source) ?? "profile";
   for (let offset = 0; offset < videos.length; offset += 10) {
     const results = await Promise.all(videos.slice(offset, offset + 10).map(async (video) => {
       if (!video.url || !video.author) return false;
@@ -75,11 +75,11 @@ async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, 
       const firstLine = description.split(/\r?\n/, 1)[0]?.trim();
       const title = (video.originalTitle ?? firstLine ?? platformVideoTitle(video.platform)).slice(0, 120)
         || platformVideoTitle(video.platform);
-      const collected = await session.supabase.rpc("upsert_collected_instagram_video", {
-        p_external_id: video.externalId, p_url: video.url, p_author: video.author, p_title: title,
+      const collected = await session.supabase.rpc("save_author_profile_video", {
+        p_platform: "instagram", p_external_id: video.externalId, p_url: video.url, p_author: video.author, p_title: title,
         p_description: description, p_hashtags: (video.hashtags ?? []).slice(0, 30),
-        p_published_at: video.publishedAt?.slice(0, 10) ?? null, p_views: video.views,
-        p_likes: video.likes, p_source_hashtag: sourceHashtag,
+        p_published_at: video.publishedAt, p_views: video.views, p_plays: null,
+        p_likes: video.likes, p_comments: video.comments,
       });
       if (collected.error) throw new ApifyInstagramError("Не все ролики сохранены. Повторите проверку задания: уже записанные ролики не создадут дубли.");
       return true;
@@ -134,7 +134,24 @@ export async function discoverInstagramCreators(input: unknown): Promise<ActionR
 export async function collectInstagramAuthorVideos(input: unknown): Promise<ActionResult<InstagramCollectionProgress>> {
   const parsed = authorRequest.safeParse(input);
   if (!parsed.success) return { error: "Выберите автора, период и корректный хэштег." };
-  try { return { data: await startCollection({ stage: "profiles", ...parsed.data }) }; }
+  try {
+    const session = await editorWorkspace();
+    const { data: active } = await session.supabase.from("instagram_collection_jobs").select("id")
+      .eq("status", "running").contains("request", { stage: "profiles", author: parsed.data.author }).limit(1).maybeSingle();
+    if (active) return { data: { state: "running", job: { id: active.id }, message: `Продолжаем сбор Reels @${parsed.data.author}…` } };
+    const { data: cached } = await session.supabase.from("catalog_authors")
+      .select("last_profile_collected_at,last_profile_period_days")
+      .eq("platform", "instagram").eq("username", parsed.data.author).maybeSingle();
+    if (!parsed.data.force && cached?.last_profile_collected_at
+      && Date.now() - Date.parse(cached.last_profile_collected_at) < 86_400_000
+      && (cached.last_profile_period_days ?? 0) >= parsed.data.days) {
+      return { data: { state: "complete", kind: "videos", author: parsed.data.author,
+        videos: [], collected: 0, saved: 0, cached: true } };
+    }
+    const { force: _force, ...request } = parsed.data;
+    void _force;
+    return { data: await startCollection({ stage: "profiles", ...request }) };
+  }
   catch (error) { return { error: message(error) }; }
 }
 
@@ -180,11 +197,15 @@ export async function pollInstagramCollection(input: unknown): Promise<ActionRes
       p_usernames: authors, p_source_hashtag: request.hashtag || "profile",
     });
     if (creatorsError) throw new ApifyInstagramError("Не удалось сохранить библиотеку авторов. Повторите проверку задания.");
-    const saved = await saveVideos(session, videos, request.hashtag || "profile");
+    const saved = await saveVideos(session, videos);
     if (request.stage === "profiles") {
       const { error: updateError } = await session.supabase.from("instagram_creators")
         .update({ last_collected_at: new Date().toISOString() }).eq("username", request.author);
       if (updateError) throw updateError;
+      const { error: markerError } = await session.supabase.rpc("mark_author_profile_collected", {
+        p_platform: "instagram", p_username: request.author, p_days: request.days,
+      });
+      if (markerError) throw markerError;
     }
     const { error: completeError } = await session.supabase.from("instagram_collection_jobs")
       .update({ status: "complete" }).eq("id", parsed.data.id);

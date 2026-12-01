@@ -12,6 +12,8 @@ export type CatalogAuthor = {
   username: string;
   hashtags: string[];
   lastSeenAt: string;
+  lastProfileCollectedAt: string | null;
+  lastProfilePeriodDays: number | null;
 };
 type Result<T> = { data: T } | { error: string };
 
@@ -19,11 +21,12 @@ export async function listCatalogAuthors(): Promise<Result<CatalogAuthor[]>> {
   try {
     const session = await workspace();
     if (session.mode !== "team") return { error: "Войдите в рабочее пространство." };
-    const authors: Array<{ platform: CatalogAuthor["platform"]; username: string; last_seen_at: string }> = [];
+    const authors: Array<{ platform: CatalogAuthor["platform"]; username: string; last_seen_at: string;
+      last_profile_collected_at: string | null; last_profile_period_days: number | null }> = [];
     const tags: Array<{ platform: CatalogAuthor["platform"]; username: string; hashtag: string }> = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await session.supabase.from("catalog_authors")
-        .select("platform, username, last_seen_at")
+        .select("platform, username, last_seen_at, last_profile_collected_at, last_profile_period_days")
         .order("platform").order("username").range(offset, offset + 499);
       if (error) throw error;
       authors.push(...(data ?? []) as typeof authors);
@@ -44,7 +47,8 @@ export async function listCatalogAuthors(): Promise<Result<CatalogAuthor[]>> {
     }
     return { data: authors.map((row) => ({ platform: row.platform, username: row.username,
       hashtags: Array.from(new Set(byAuthor.get(`${row.platform}:${row.username}`) ?? [])),
-      lastSeenAt: row.last_seen_at })) };
+      lastSeenAt: row.last_seen_at, lastProfileCollectedAt: row.last_profile_collected_at,
+      lastProfilePeriodDays: row.last_profile_period_days })) };
   } catch {
     return { error: "Не удалось загрузить каталог авторов." };
   }
