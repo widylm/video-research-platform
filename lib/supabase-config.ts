@@ -13,9 +13,9 @@ function isPublicKey(key: string): boolean {
   }
 }
 
-export function supabaseConfig() {
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
+export function supabaseConfig(env = process.env) {
+  const url = env.SUPABASE_URL?.trim();
+  const key = env.SUPABASE_PUBLISHABLE_KEY?.trim();
   if (!url && !key) return null;
   if (!url || !key) throw new Error("Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.");
   if (!isPublicKey(key)) throw new Error("Use a Supabase publishable or legacy anon key.");

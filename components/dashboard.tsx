@@ -5,23 +5,24 @@ import {
 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { z } from "zod";
-import { refreshLibrary, runSearch, signOut, updateLibrary } from "@/app/actions";
+import { refreshLibrary, runSearch, setVideoCatalogVisibility, signOut, updateLibrary } from "@/app/actions";
+import { findCatalogAuthorVideos } from "@/app/actions/catalog-authors";
 import { libraryCommand, type Library, type LibraryCommand } from "@/lib/library";
 import type { Profile } from "@/lib/supabase";
 import { defaultSearch, sortVideos, type SearchQuery, type Sort, type Video } from "@/lib/videos";
 import { AddVideoDialog } from "./add-video-dialog";
-import { ApifyInstagramCollection } from "./apify-instagram-collection";
+import { CatalogAuthors } from "./catalog-authors";
+import { ClassicMassSearch } from "./classic-mass-search";
 import { Brand } from "./brand";
-import { BulkSearchPilot } from "./bulk-search-pilot";
-import { CloudBrowserSearch } from "./cloud-browser-search";
 import { Collections } from "./collections";
 import { SearchForm } from "./search-form";
 import { VideoDialog } from "./video-dialog";
 import { VideoResults } from "./video-results";
 
 const sections = {
-  search: { label: "Поиск видео", icon: Search, subtitle: "Исследуйте демонстрационные карточки коротких видео для TikTok и Instagram." },
-  pilot: { label: "Массовый поиск", icon: FlaskConical, subtitle: "Находите авторов и сохраняйте их ролики в общий каталог." },
+  search: { label: "Каталог видео", icon: Search, subtitle: "Все сохранённые ролики Instagram и TikTok." },
+  pilot: { label: "Массовый поиск", icon: FlaskConical, subtitle: "Ищите видео по слову или хэштегу в Instagram и TikTok." },
+  authors: { label: "Авторы", icon: Users, subtitle: "Авторы найденных роликов, сгруппированные по платформе и хэштегу." },
   favorites: { label: "Избранное", icon: Heart, subtitle: "Личная подборка видео, которые вы сохранили." },
   collections: { label: "Коллекции", icon: Folder, subtitle: "Собирайте видео по темам и делитесь подборками с командой." },
 } as const;
@@ -61,7 +62,7 @@ function changeDemoLibrary(library: Library, command: LibraryCommand): Library {
   }
 }
 
-export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowserSearch, apifyInstagram }: {
+export function Dashboard({ initialVideos, initialLibrary, profile }: {
   initialVideos: Video[];
   initialLibrary: Library;
   profile: Profile | null;
@@ -72,6 +73,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
   const [draft, setDraft] = useState(defaultSearch);
   const [applied, setApplied] = useState(defaultSearch);
   const [videos, setVideos] = useState(initialVideos);
+  const [authorScope, setAuthorScope] = useState<{ platform: "instagram" | "tiktok"; username: string; hashtag: string } | null>(null);
   const [library, setLibrary] = useState(initialLibrary);
   const [view, setView] = useState<"grid" | "table">("grid");
   const [librarySort, setLibrarySort] = useState<Sort>("recent");
@@ -100,6 +102,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
 
   function search(query: SearchQuery, record = true) {
     setError("");
+    setAuthorScope(null);
     startTransition(async () => {
       try {
         const result = await runSearch(query, record);
@@ -111,6 +114,19 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
       } catch {
         setError("Не удалось выполнить поиск. Попробуйте ещё раз.");
       }
+    });
+  }
+
+  function searchAuthor(platform: "instagram" | "tiktok", username: string, hashtag: string) {
+    setError("");
+    startTransition(async () => {
+      const result = await findCatalogAuthorVideos({ platform, username, ...(hashtag ? { hashtag } : {}) });
+      if ("error" in result) { setError(result.error); return; }
+      setVideos(result.data);
+      setAuthorScope({ platform, username, hashtag });
+      setApplied({ ...defaultSearch, sort: "recent" });
+      setDraft(defaultSearch);
+      setSection("search");
     });
   }
 
@@ -225,15 +241,18 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
             <h1>{title}</h1>
             <p>{activeCollection ? (activeCollection.shared ? "Коллекция для команды" : "Личная коллекция")
               : section === "search" && profile ? "Ищите видео, сохранённые в каталоге команды."
-                : section === "pilot" && apifyInstagram ? "Instagram и TikTok разделены. Сначала найдите авторов, затем соберите их ролики."
-                  : section === "pilot" && cloudBrowserSearch ? "Проверьте облачный поиск на разрешённом тестовом источнике."
                   : sections[section].subtitle}</p>
           </div>
-          {profile && canEdit && section !== "pilot" && <button className="button primary" type="button" disabled={sessionBusy}
+          {profile && canEdit && section !== "pilot" && section !== "authors" && <button className="button primary" type="button" disabled={sessionBusy}
             onClick={() => setAdding(true)}><Plus size={18} /> Добавить видео</button>}
         </div>
 
-        {section === "search" && <SearchForm
+        {section === "search" && authorScope && <div className="notice author-search-scope">
+          <span>Видео автора @{authorScope.username} · {authorScope.platform === "instagram" ? "Instagram" : "TikTok"}
+            {authorScope.hashtag ? ` · #${authorScope.hashtag}` : ""}</span>
+          <button type="button" className="button secondary" onClick={() => search(defaultSearch, false)}>Все видео</button>
+        </div>}
+        {section === "search" && !authorScope && <SearchForm
           query={draft} demo={!profile} busy={sessionBusy} onChange={setDraft}
           onSearch={(query) => {
             setDraft(query);
@@ -241,9 +260,9 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
           }}
         />}
 
-        {section === "pilot" && (apifyInstagram ? <ApifyInstagramCollection />
-          : cloudBrowserSearch ? <CloudBrowserSearch />
-          : <BulkSearchPilot key={profile?.id ?? "demo"} profileId={profile?.id} />)}
+        {section === "authors" && profile && <CatalogAuthors canEdit={canEdit} onSearch={searchAuthor} />}
+        {section === "pilot" && (profile && canEdit ? <ClassicMassSearch onSaved={() => search(applied, false)} />
+          : <p className="notice">Массовый поиск доступен участникам команды.</p>)}
 
         {section === "collections" && <Collections
           collections={library.collections} active={activeCollection} canEdit={canEdit}
@@ -264,16 +283,20 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
         />}
 
         {error && !selected && <p className="notice error" role="alert">{error}</p>}
-        {section !== "pilot" && (section !== "collections" || activeCollection) && <section className="results-section" aria-label="Видео">
+        {section !== "pilot" && section !== "authors" && (section !== "collections" || activeCollection) && <section className="results-section" aria-label="Видео">
           {section === "search" && <h2>{profile ? "Результаты по каталогу" : "Результаты поиска"}</h2>}
           <VideoResults key={activeCollection?.id ?? section}
             videos={sorted} favorites={library.favorites} view={view}
             sort={section === "search" ? applied.sort : librarySort} busy={sessionBusy}
-            emptyHint={section === "search" ? "Измените параметры поиска или сбросьте фильтры."
+            emptyHint={section === "search" && authorScope ? `У @${authorScope.username} пока нет сохранённых видео${authorScope.hashtag ? ` с #${authorScope.hashtag}` : ""} в каталоге.`
+              : section === "search" ? "Измените параметры поиска или сбросьте фильтры."
               : section === "favorites" ? "Нажмите на сердечко в карточке, чтобы сохранить видео."
               : "Откройте карточку видео, чтобы добавить его в эту коллекцию."}
             onView={setView} onSort={(sort) => {
-              if (section === "search") search({ ...applied, sort });
+              if (section === "search" && authorScope) {
+                setApplied({ ...applied, sort });
+                setVideos((current) => sortVideos(current, sort));
+              } else if (section === "search") search({ ...applied, sort });
               else setLibrarySort(sort);
             }}
             onOpen={(video) => {
@@ -315,6 +338,16 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
       onToggle={(collection, saved) => save({
         kind: "item", collectionId: collection.id, videoId: selected.id, saved,
       })}
+      onRemove={async () => {
+        if (!window.confirm("Убрать видео из общего каталога?")) return;
+        const result = await setVideoCatalogVisibility(selected.id, true);
+        if ("error" in result) setError(result.error);
+        else {
+          setSelected(null);
+          setVideos((current) => current.filter((entry) => entry.id !== selected.id));
+          setSaveNotice("Видео убрано из каталога.");
+        }
+      }}
     />}
   </div>;
 }

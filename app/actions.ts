@@ -1,5 +1,7 @@
 "use server";
 
+import { z } from "zod";
+import { coverBucket, isJpeg } from "@/lib/video-covers";
 import { redirect } from "next/navigation";
 import { libraryCommand, type Library } from "@/lib/library";
 import { checkVideoEmbed, resolveVideoLink } from "@/lib/public-video-url";
@@ -103,6 +105,22 @@ export async function updateVideoDetails(input: unknown): Promise<ActionResult<V
   }
 }
 
+export async function setVideoCatalogVisibility(id: string, removed: boolean): Promise<ActionResult<Video>> {
+  if (!z.string().uuid().safeParse(id).success) return { error: "Некорректная карточка видео." };
+  try {
+    const session = await workspace();
+    if (session.mode !== "team") return authError;
+    if (session.profile.role === "viewer") return { error: "Изменять каталог могут участники команды." };
+    const { data, error } = await session.supabase.from("videos")
+      .update({ catalog_removed: removed }).eq("id", id).eq("is_mock", false)
+      .select(videoColumns).maybeSingle<VideoRow>();
+    if (error || !data) return { error: "Не удалось изменить видимость видео в каталоге." };
+    return { data: toVideo(data) };
+  } catch {
+    return { error: "Не удалось изменить видимость видео в каталоге." };
+  }
+}
+
 export async function checkSavedVideo(videoId: string) {
   try {
     const session = await workspace();
@@ -167,4 +185,22 @@ export async function signOut(): Promise<void> {
   const supabase = await serverSupabase();
   if (supabase) await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
+}
+
+export async function uploadVideoCover(form: FormData): Promise<ActionResult<{coverUrl:string}>> {
+  const id = String(form.get("id") ?? "");
+  const file = form.get("cover");
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id) || !(file instanceof File)
+    || file.type !== "image/jpeg" || file.size > 524288) return {error:"Выберите обложку JPEG до 512 КБ."};
+  try {
+    const session = await workspace();
+    if (session.mode !== "team") return authError;
+    if (session.profile.role === "viewer") return {error:"Загружать обложки могут участники и администраторы."};
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!isJpeg(bytes)) return {error:"Не удалось прочитать изображение JPEG."};
+    const { error } = await session.supabase.storage.from(coverBucket).upload(`${id}.jpg`, bytes,
+      { contentType:"image/jpeg", upsert:true });
+    if (error) return {error:"Не удалось сохранить обложку. Проверьте доступ к хранилищу."};
+    return {data:{coverUrl:`/api/videos/${id}/cover?v=${Date.now()}`}};
+  } catch { return {error:"Не удалось сохранить обложку. Попробуйте ещё раз."}; }
 }

@@ -9,7 +9,9 @@
     "directory": ".open-next/assets"
   },
   "services": [
-    { "binding": "WORKER_SELF_REFERENCE", "service": "video-research-platform" }
+    { "binding": "WORKER_SELF_REFERENCE", "service": "video-research-platform" },
+    { "binding": "KADR_BROWSER_EXECUTOR", "service": "kadr-fashion-radar-executor", "environment": "production" }
   ],
+  "vars": { "SUPABASE_URL": "https://thvwuschguqejojrstwo.supabase.co" },
   "observability": { "enabled": false }
 }

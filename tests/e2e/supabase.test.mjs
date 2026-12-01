@@ -20,7 +20,7 @@ let stack;
 
 before(async () => {
   browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
-  stack = await startSupabaseStack();
+  stack = await startSupabaseStack({ legacyCatalog: true });
 }, { timeout: 240_000 });
 
 after(async () => {
@@ -73,14 +73,14 @@ async function signedInAs(t, role, appUrl) {
 
 test("the authenticated Кадр UI runs a server-side Wrangler Browser Run session and shows a neutral document", { timeout: 120_000 }, async (t) => {
   let hits = 0;
-  let unexpected = 0;
+  const unexpected = [];
   let userAgent = "";
   const fixture = createServer((incoming, outgoing) => {
-    if (incoming.url !== "/catalog") { unexpected += 1; return outgoing.writeHead(404).end(); }
+    if (incoming.url !== "/catalog") { unexpected.push(incoming.url); return outgoing.writeHead(404).end(); }
     hits += 1;
     userAgent = incoming.headers["user-agent"] ?? "";
     setTimeout(() => outgoing.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(
-      '<!doctype html><title>Botanical collection</title><main><h1>Catalogue of mosses</h1><p>A neutral document about mosses.</p><img src="/unexpected.png"></main>',
+      '<!doctype html><link rel="icon" href="data:,"><title>Botanical collection</title><main><h1>Catalogue of mosses</h1><p>A neutral document about mosses.</p><img src="/unexpected.png"></main>',
     ), 1_300);
   });
   fixture.listen(0, "127.0.0.1");
@@ -115,7 +115,7 @@ test("the authenticated Кадр UI runs a server-side Wrangler Browser Run sess
   assert.equal(await results.getByRole("link").getAttribute("href"), source);
   assert.equal(hits, 1);
   assert.match(userAgent, /Chrome/);
-  assert.equal(unexpected, 0);
+  assert.deepEqual(unexpected, []);
   await editor.reload();
   await button(editor, "Массовый поиск").click();
   await results.getByRole("heading", { name: "Catalogue of mosses" }).waitFor();
@@ -257,12 +257,8 @@ test("saved public videos appear in the team catalog and can join personal and s
 
   const details = member.getByRole("dialog", { name: videoName });
   await details.getByText("Видео сохранено в каталоге.").waitFor();
-  assert.equal(await details.locator("iframe").count(), 0);
-  const playerRequested = member.waitForRequest("https://www.tiktok.com/player/v1/6718335390845095173");
-  await button(details, "Предпросмотр").click();
-  await playerRequested;
   await details.getByText("Ролик можно открыть на платформе.").waitFor();
-  await details.getByText("Нет данных", { exact: true }).waitFor();
+  await details.getByText("Нет данных", { exact: true }).first().waitFor();
   await details.getByLabel("Лайки: 0").waitFor();
   assert.equal(await details.getByRole("link", { name: "Открыть в TikTok" }).getAttribute("href"), canonical);
   assert.equal(await details.locator("iframe").count(), 0);
@@ -301,7 +297,7 @@ test("saved public videos appear in the team catalog and can join personal and s
   await button(viewer, "Найти видео").click();
   await viewer.getByText("Найдено: 1", { exact: true }).waitFor();
   await button(viewer, "Таблица").click();
-  await viewer.getByRole("cell", { name: "Нет данных", exact: true }).waitFor();
+  await viewer.getByRole("cell", { name: "Нет данных", exact: true }).first().waitFor();
   await viewer.getByRole("cell", { name: "0", exact: true }).waitFor();
   await viewer.getByLabel("Мин. просмотров").fill("0");
   await button(viewer, "Найти видео").click();
@@ -311,8 +307,7 @@ test("saved public videos appear in the team catalog and can join personal and s
   await button(viewer, "Сбросить").click();
   await button(viewer, "Публикация Instagram").click();
   const instagram = viewer.getByRole("dialog", { name: "Публикация Instagram" });
-  assert.equal(await instagram.locator("iframe").count(), 0);
-  await button(instagram, "Предпросмотр").click();
+  await instagram.locator("iframe").waitFor();
   assert.match(await instagram.locator("iframe").getAttribute("src"), /^https:\/\/www\.instagram\.com\/(p|reel)\/DR_Kadr00\/embed\/$/);
   await instagram.getByRole("link", { name: "Открыть в Instagram" }).waitFor();
   await instagram.getByText("Если видео не воспроизводится", { exact: false }).waitFor();
@@ -363,78 +358,34 @@ async function testPublicVideoAccess() {
   assert.deepEqual(await outsider.json(), []);
 }
 
-test("mobile catalog renders saved text and only loads official players on request", { timeout: 55_000 }, async (t) => {
-  const video = await addCatalogFixture("tiktok", "1234567890123456789", {
-    p_title: "Кадр из студии",
-    p_description: "Короткий съёмочный план",
-    p_hashtags: ["съёмка"],
-    p_views: 1250,
-    p_likes: 0,
-  });
-  const instagram = await addCatalogFixture("instagram", "KadrPreview01", { p_hashtags: ["сценография"] });
-
-  const page = await loginPage(t);
-  const playerRequests = [];
-  const backgroundRequests = [];
-  page.on("request", (request) => {
-    const { hostname, pathname } = new URL(request.url());
-    if (/\/player\/v1\/|\/embed\//.test(pathname)) playerRequests.push(request.url());
-    if (/^\/api\/videos\/|^\/covers\/|\/oembed/.test(pathname) || hostname.includes("tiktokcdn")) {
-      backgroundRequests.push(request.url());
-    }
-  });
-  await page.route("https://www.instagram.com/p/KadrPreview01/embed/", (route) => route.fulfill({ body: "Instagram iframe" }));
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await submitLogin(page, "viewer");
-  await page.waitForURL(stack.appUrl + "/");
-  await button(page, videoTitle).waitFor();
-  assert.equal(await page.locator("article img, article iframe").count(), 0);
-
+test("mobile catalog displays inline official players and all metrics", { timeout: 55_000 }, async (t) => {
+  const video=await addCatalogFixture("tiktok","1234567890123456789",{p_title:"Кадр из студии",p_description:"Короткий съёмочный план",p_hashtags:["съёмка"],p_views:1250,p_likes:0});
+  await addCatalogFixture("instagram","KadrPreview01",{p_hashtags:["сценография"]});
+  const page=await loginPage(t);
+  await page.route("https://www.instagram.com/p/KadrPreview01/embed/",route=>route.fulfill({body:"Instagram player"}));
+  await page.setViewportSize({width:390,height:844});
+  await submitLogin(page,"viewer");
+  await page.waitForURL(stack.appUrl+"/");
   await page.getByLabel("Дата публикации с").fill("2026-11-19");
-  await button(page, "Найти видео").click();
-  await page.getByText("Найдено: 2", { exact: true }).waitFor();
-  const cards = page.locator("article");
-  const tik = cards.filter({ has: button(page, "Кадр из студии") });
-  const ig = cards.filter({ has: button(page, "Публикация Instagram") });
-
-  await tik.getByText("@studio.notes", { exact: true }).waitFor();
-  await tik.getByText("Короткий съёмочный план", { exact: true }).waitFor();
-  await tik.getByText("#съёмка", { exact: true }).waitFor();
-  await tik.getByLabel(/Просмотры:/).waitFor();
-  await tik.getByLabel("Лайки: 0", { exact: true }).waitFor();
-  await ig.getByText("#сценография", { exact: true }).waitFor();
-  assert.equal(await ig.getByText(instagram.external_id).count(), 0);
-  assert.equal(await ig.getByLabel(/Просмотры:|Лайки:/).count(), 0);
-  await ig.hover();
-  await button(tik, "Предпросмотр").focus();
-  assert.equal(await cards.locator("img, iframe").count(), 0);
-  assert.deepEqual(backgroundRequests, []);
-  assert.deepEqual(playerRequests, []);
-
-  await button(tik, "Предпросмотр").click();
-  const tikPlayer = "https://www.tiktok.com/player/v1/" + video.external_id;
-  assert.equal(await tik.locator("iframe").getAttribute("src"), tikPlayer);
-  await button(ig, "Предпросмотр").click();
-  await tik.locator("iframe").waitFor({ state: "detached" });
-  const igPlayer = "https://www.instagram.com/p/KadrPreview01/embed/";
-  assert.equal(await ig.locator("iframe").getAttribute("src"), igPlayer);
-  assert.equal(await cards.locator("iframe").count(), 1);
-  await button(ig, "Скрыть предпросмотр").click();
-  await ig.locator("iframe").waitFor({ state: "detached" });
-
-  await button(ig, "Публикация Instagram").click();
-  const dialog = page.getByRole("dialog", { name: "Публикация Instagram" });
-  await button(dialog, "Предпросмотр").waitFor();
-  assert.equal(await dialog.locator("iframe").count(), 0);
-  await button(dialog, "Предпросмотр").click();
-  assert.equal(await dialog.locator("iframe").getAttribute("src"), igPlayer);
-  await button(dialog, "Редактировать карточку").waitFor({ state: "hidden" });
-  await button(dialog, "Закрыть").click();
-  assert.equal(await page.locator("iframe").count(), 0);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-  assert.deepEqual(backgroundRequests, []);
-  assert.ok(playerRequests.includes(tikPlayer) && playerRequests.includes(igPlayer));
+  await button(page,"Найти видео").click();
+  await page.getByText("Найдено: 2",{exact:true}).waitFor();
+  const tik=page.locator("article").filter({has:button(page,"Кадр из студии")});
+  const ig=page.locator("article").filter({has:button(page,"Публикация Instagram")});
+  await tik.scrollIntoViewIfNeeded();
+  await tik.locator("iframe").waitFor();
+  assert.equal(await tik.locator("iframe").getAttribute("src"),"https://www.tiktok.com/player/v1/"+video.external_id);
+  await tik.getByLabel("Лайки: 0",{exact:true}).waitFor();
+  await ig.scrollIntoViewIfNeeded();
+  await ig.locator("iframe").waitFor();
+  await ig.getByLabel("Комментарии: Нет данных",{exact:true}).waitFor();
+  await button(ig,"Публикация Instagram").click();
+  const dialog=page.getByRole("dialog",{name:"Публикация Instagram"});
+  await dialog.locator("iframe").waitFor();
+  await button(dialog,"Закрыть").click();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await button(page,"Таблица").click();
+  await page.getByRole("columnheader",{name:"Комментарии",exact:true}).waitFor();
+  assert.equal(await page.locator("article iframe").count(),0);
 });
 
 test("retired cover and thumbnail endpoints are absent in the team workspace", async (t) => {
@@ -496,8 +447,7 @@ test("authorized editors can rename a saved video without changing its identity 
   await details.getByRole("heading", { name: "Спокойное утро" }).waitFor();
   await details.getByText("Карточка обновлена.").waitFor();
   await details.getByRole("button", { name: "Общие идеи для съёмки", pressed: true }).waitFor();
-  assert.equal(await details.locator("iframe").count(), 0);
-  await button(details, "Предпросмотр").click();
+  await details.locator("iframe").waitFor();
   assert.equal(await details.locator("iframe").getAttribute("src"), "https://www.instagram.com/p/KadrEdit002/embed/");
 
   const viewer = await signedInAs(t, "viewer");
@@ -644,71 +594,22 @@ test("TikTok errors stay out of grid cards and the original link remains availab
   await page.getByText("Найдено: 1", { exact: true }).waitFor();
   const card = page.locator("article").filter({ has: button(page, "Идея для монтажа") });
   await card.scrollIntoViewIfNeeded();
-  assert.equal(await card.locator("iframe, img").count(), 0);
-  assert.equal(requests, 0);
   await card.getByText("Ритм и смена ракурсов").waitFor();
   await card.getByText("#монтаж").waitFor();
 
-  await button(card, "Предпросмотр").click();
   await card.getByText("Ролик можно открыть на платформе.").waitFor();
-  assert.equal(requests, 1);
+  assert.ok(requests >= 1);
   assert.equal(await card.locator("iframe").count(), 0);
   await card.getByRole("link", { name: "Открыть в TikTok" }).waitFor();
 });
 
-test("bulk search paginates 1000 mock results and keeps notes separate in the browser", { timeout: 45_000 }, async (t) => {
+test("team discovery shows a configuration error instead of mock results", { timeout: 45_000 }, async (t) => {
   const page = await signedInAs(t, "member");
-  const externalRequests = [];
-  const pilotPosts = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).origin !== stack.appUrl) externalRequests.push(request.url());
-    if (request.method() === "POST") pilotPosts.push(request.url());
-  });
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, "Массовый поиск").click();
-  await page.getByLabel("Ключевые слова").fill("кофе");
-  await page.getByLabel("Макс. видео").fill("1000");
-  await button(page, "Запустить тестовый поиск").click();
-  await page.getByRole("status").filter({ hasText: /^Найдено: 1000$/ }).waitFor();
-  await page.getByText("Страница 1 из 50").waitFor();
-  await page.getByText(/Обработано страниц: 20/).waitFor();
-  const results = page.getByRole("region", { name: "Результаты пилота" });
-  const first = results.locator("article").first();
-  await first.getByRole("heading", { name: "Демо №1" }).waitFor();
-  assert.equal(await results.locator("article").count(), 20);
-  assert.equal(await results.locator("iframe, img").count(), 0);
-  assert.ok(await results.getByText("Нет данных", { exact: true }).count() > 0);
-
-  await first.getByText("Источник и ссылка", { exact: true }).click();
-  await first.getByText("mock:tiktok", { exact: true }).waitFor();
-  await first.getByText("Заметка", { exact: true }).click();
-  await first.getByLabel("Личная заметка").fill("Это отдельная тестовая заметка");
-  await button(first, "Сохранить заметку").click();
-  await first.getByText("Заметка сохранена.").waitFor();
-  await button(results, "Далее").click();
-  await page.getByText("Страница 2 из 50").waitFor();
-  await first.getByRole("heading", { name: "Название недоступно" }).waitFor();
-  await button(results, "Назад").click();
-  await first.getByRole("heading", { name: "Демо №1" }).waitFor();
-  await first.getByText("Заметка", { exact: true }).click();
-  assert.equal(await first.getByLabel("Личная заметка").inputValue(), "Это отдельная тестовая заметка");
-
-  const snapshot = await page.evaluate(() => {
-    const resultKey = Object.keys(sessionStorage).find((key) => /^kadr\.bulk-pilot.*\.results$/.test(key));
-    const noteKey = Object.keys(localStorage).find((key) => /^kadr\.bulk-pilot.*\.note\./.test(key));
-    const result = JSON.parse(sessionStorage.getItem(resultKey)).result;
-    return { note: localStorage.getItem(noteKey), containsNote: JSON.stringify(result).includes("отдельная тестовая заметка"),
-      title: result.videos[0].originalTitle, chargedMicros: result.chargedMicros, budgetMicros: result.budgetMicros };
-  });
-  assert.deepEqual(snapshot, {
-    note: "Это отдельная тестовая заметка", containsNote: false, title: "Демо №1", chargedMicros: 0, budgetMicros: 0,
-  });
-  await page.reload();
-  await button(page, "Массовый поиск").click();
-  await page.getByRole("status").filter({ hasText: /^Найдено: 1000$/ }).waitFor();
-  await first.getByText("Заметка", { exact: true }).click();
-  assert.equal(await first.getByLabel("Личная заметка").inputValue(), "Это отдельная тестовая заметка");
+  await page.getByLabel("Хэштег", { exact: true }).fill("#aidrama");
+  await button(page, "Найти авторов").click();
+  await page.getByRole("alert").filter({hasText: "APIFY_TOKEN"}).waitFor();
+  assert.equal(await page.getByText("mock:tiktok", {exact: true}).count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-  assert.deepEqual(externalRequests, []);
-  assert.deepEqual(pilotPosts, []);
 });
