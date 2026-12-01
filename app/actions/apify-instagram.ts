@@ -15,16 +15,33 @@ const username = z.string().trim().toLowerCase().regex(/^[a-z0-9_.]{1,30}$/);
 const hashtag = z.string().trim().min(1).max(81).refine((value) => normalizeInstagramHashtag(value) !== null);
 const optionalHashtag = z.string().trim().max(81).default("").refine((value) => !value || normalizeInstagramHashtag(value) !== null);
 const discoveryRequest = z.object({ hashtag, seedLimit: z.number().int().min(10).max(200).default(100) });
+const researchRequest = discoveryRequest.extend({
+  days: z.number().int().min(1).max(365).default(90),
+  maxAuthors: z.number().int().min(1).max(200).default(10),
+  perAuthorLimit: z.number().int().min(1).max(200).default(100),
+  matchHashtags: z.array(hashtag).max(20).default([]),
+  matchPhrases: z.array(z.string().trim().min(2).max(80)).max(20).default([]),
+});
 const authorRequest = z.object({
   author: username, days: z.number().int().min(1).max(365),
   perAuthorLimit: z.number().int().min(1).max(200).default(100), hashtag: optionalHashtag,
 });
 const jobSchema = z.discriminatedUnion("stage", [
   z.object({ stage: z.literal("discovering"), runId: z.string().regex(/^[A-Za-z0-9]{8,32}$/),
-    hashtag, seedLimit: z.number().int().min(10).max(200) }),
+    hashtag, seedLimit: z.number().int().min(10).max(200),
+    days: z.number().int().min(1).max(365).optional(),
+    maxAuthors: z.number().int().min(1).max(200).optional(),
+    perAuthorLimit: z.number().int().min(1).max(200).optional(),
+    matchHashtags: z.array(hashtag).max(20).optional(),
+    matchPhrases: z.array(z.string().trim().min(2).max(80)).max(20).optional() }),
   z.object({ stage: z.literal("profiles"), runId: z.string().regex(/^[A-Za-z0-9]{8,32}$/),
     author: username, days: z.number().int().min(1).max(365),
     perAuthorLimit: z.number().int().min(1).max(200), hashtag: optionalHashtag }),
+  z.object({ stage: z.literal("research_profiles"), runId: z.string().regex(/^[A-Za-z0-9]{8,32}$/),
+    hashtag, days: z.number().int().min(1).max(365), perAuthorLimit: z.number().int().min(1).max(200),
+    authors: z.array(username).min(1).max(200), authorIndex: z.number().int().min(0),
+    collected: z.number().int().min(0), saved: z.number().int().min(0),
+    matchHashtags: z.array(hashtag).max(20), matchPhrases: z.array(z.string().trim().min(2).max(80)).max(20) }),
 ]);
 
 export type InstagramCreator = Readonly<{
@@ -39,6 +56,8 @@ export type InstagramCollectionProgress = Readonly<{
   state: "complete"; kind: "creators"; creators: InstagramCreator[]; found: number; saved: number;
 }> | Readonly<{
   state: "complete"; kind: "videos"; author: string; videos: Video[]; collected: number; saved: number;
+}> | Readonly<{
+  state: "complete"; kind: "research"; videos: Video[]; authors: number; collected: number; saved: number;
 }>;
 
 type ActionResult<T> = { data: T } | { error: string };
@@ -131,6 +150,13 @@ export async function discoverInstagramCreators(input: unknown): Promise<ActionR
   catch (error) { return { error: message(error) }; }
 }
 
+export async function startInstagramResearch(input: unknown): Promise<ActionResult<InstagramCollectionProgress>> {
+  const parsed = researchRequest.safeParse(input);
+  if (!parsed.success) return { error: "Проверьте хэштег и ограничения сбора." };
+  try { return { data: await startCollection({ stage: "discovering", ...parsed.data }) }; }
+  catch (error) { return { error: message(error) }; }
+}
+
 export async function collectInstagramAuthorVideos(input: unknown): Promise<ActionResult<InstagramCollectionProgress>> {
   const parsed = authorRequest.safeParse(input);
   if (!parsed.success) return { error: "Выберите автора, период и корректный хэштег." };
@@ -171,7 +197,9 @@ export async function pollInstagramCollection(input: unknown): Promise<ActionRes
       throw new ApifyInstagramError(`Apify остановил задание: ${current.status}.`);
     }
     if (current.status !== "SUCCEEDED" || !current.datasetId) return { data: { state: "running", job: parsed.data,
-      message: request.stage === "discovering" ? "Ищем авторов…" : `Собираем Reels @${request.author}…` } };
+      message: request.stage === "discovering" ? "Ищем авторов…" : request.stage === "profiles"
+        ? `Собираем Reels @${request.author}…`
+        : `Собираем Reels автора ${request.authorIndex + 1} из ${request.authors.length}…` } };
     const rows = await readApifyDataset(config, current.datasetId);
     const videos = normalizeApifyInstagramRows(rows,
       request.stage === "discovering" ? "apify:hashtag" : "apify:profile-reels");
@@ -181,10 +209,65 @@ export async function pollInstagramCollection(input: unknown): Promise<ActionRes
     });
     if (creatorsError) throw new ApifyInstagramError("Не удалось сохранить библиотеку авторов. Повторите проверку задания.");
     const saved = await saveVideos(session, videos, request.hashtag || "profile");
+    if (request.stage === "discovering" && request.days && request.maxAuthors && request.perAuthorLimit) {
+      const targetTag = normalizeInstagramHashtag(request.hashtag);
+      const known = (await readCreators(session)).filter((creator) => targetTag && creator.hashtags.includes(targetTag));
+      const collectionTime = new Map(known.map((creator) => [creator.username, creator.lastCollectedAt]));
+      const selectedAuthors = Array.from(new Set([...authors, ...known.map((creator) => creator.username)]))
+        .sort((a, b) => (collectionTime.get(a) ?? "").localeCompare(collectionTime.get(b) ?? ""))
+        .slice(0, request.maxAuthors);
+      if (!selectedAuthors.length) throw new ApifyInstagramError("По хэштегу пока не найдено авторов. Попробуйте соседний хэштег.");
+      const next = { stage: "research_profiles" as const, hashtag: request.hashtag,
+        days: request.days, perAuthorLimit: request.perAuthorLimit, authors: selectedAuthors,
+        authorIndex: 0, collected: videos.length, saved,
+        matchHashtags: request.matchHashtags ?? [], matchPhrases: request.matchPhrases ?? [] };
+      const run = await startApifyRun(config, config.profileActorId,
+        buildProfileReelsInput([selectedAuthors[0]], next.days, next.perAuthorLimit));
+      const { error: updateError } = await session.supabase.from("instagram_collection_jobs")
+        .update({ request: next, run_id: run.id,
+          signature: signJob(parsed.data.id, run.id, next, config.token) })
+        .eq("id", parsed.data.id).eq("run_id", request.runId);
+      if (updateError) throw updateError;
+      return { data: { state: "running", job: parsed.data,
+        message: `Найдено авторов: ${selectedAuthors.length}. Собираем их Reels…` } };
+    }
     if (request.stage === "profiles") {
       const { error: updateError } = await session.supabase.from("instagram_creators")
         .update({ last_collected_at: new Date().toISOString() }).eq("username", request.author);
       if (updateError) throw updateError;
+    }
+    if (request.stage === "research_profiles") {
+      const collected = request.collected + videos.length;
+      const totalSaved = request.saved + saved;
+      const nextIndex = request.authorIndex + 1;
+      await session.supabase.from("instagram_creators")
+        .update({ last_collected_at: new Date().toISOString() }).eq("username", request.authors[request.authorIndex]);
+      if (nextIndex < request.authors.length) {
+        const next = { ...request, authorIndex: nextIndex, collected, saved: totalSaved };
+        const run = await startApifyRun(config, config.profileActorId,
+          buildProfileReelsInput([next.authors[nextIndex]], next.days, next.perAuthorLimit));
+        const { error: updateError } = await session.supabase.from("instagram_collection_jobs")
+          .update({ request: { ...next, runId: undefined }, run_id: run.id,
+            signature: signJob(parsed.data.id, run.id, { ...next, runId: undefined }, config.token) })
+          .eq("id", parsed.data.id).eq("run_id", request.runId);
+        if (updateError) throw updateError;
+        return { data: { state: "running", job: parsed.data,
+          message: `Проверено авторов: ${nextIndex} из ${next.authors.length}. Сохранено роликов: ${totalSaved}.` } };
+      }
+      const cutoff = new Date(Date.now() - request.days * 86_400_000).toISOString().slice(0, 10);
+      const { data: matched, error: matchError } = await session.supabase.rpc("search_research_videos", {
+        p_hashtags: Array.from(new Set([request.hashtag, ...request.matchHashtags]
+          .map((value) => normalizeInstagramHashtag(value)).filter((value): value is string => !!value))),
+        p_phrases: request.matchPhrases, p_from: cutoff, p_limit: 200,
+      }).returns<VideoRow[]>();
+      if (matchError) throw new ApifyInstagramError("Не удалось получить результаты из каталога. Проверьте миграции базы.");
+      if (!Array.isArray(matched)) throw new ApifyInstagramError("Каталог вернул неизвестный формат результата.");
+      const results = matched.map(toVideo);
+      const { error: completeError } = await session.supabase.from("instagram_collection_jobs")
+        .update({ status: "complete" }).eq("id", parsed.data.id);
+      if (completeError) throw completeError;
+      return { data: { state: "complete", kind: "research", videos: results,
+        authors: request.authors.length, collected, saved: totalSaved } };
     }
     const { error: completeError } = await session.supabase.from("instagram_collection_jobs")
       .update({ status: "complete" }).eq("id", parsed.data.id);

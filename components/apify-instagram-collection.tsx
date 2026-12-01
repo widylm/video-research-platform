@@ -3,7 +3,7 @@
 import { Instagram, Search } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  collectInstagramAuthorVideos, discoverInstagramCreators, listInstagramCreators, pendingInstagramCollections, pollInstagramCollection,
+  collectInstagramAuthorVideos, listInstagramCreators, pendingInstagramCollections, pollInstagramCollection, startInstagramResearch,
   type InstagramCollectionJob, type InstagramCollectionProgress, type InstagramCreator,
 } from "@/app/actions/apify-instagram";
 import { InlineVideo } from "./inline-video";
@@ -44,7 +44,10 @@ export function ApifyInstagramCollection({ view = "discover", canCollect = true 
       setSummary(`Найдено авторов: ${progress.found}. Публикации сохранены в каталог: ${progress.saved}. Откройте раздел «Авторы» для сбора их роликов.`); return;
     }
     setVideos(progress.videos);
-    setSummary(`Собрано роликов @${progress.author}: ${progress.collected}. Сохранено в каталог: ${progress.saved}.`);
+    setSummary(progress.kind === "research"
+      ? `Проверено авторов: ${progress.authors}. Получено роликов: ${progress.collected}. Сохранено в каталог: ${progress.saved}.`
+      : `Собрано роликов @${progress.author}: ${progress.collected}. Сохранено в каталог: ${progress.saved}.`);
+    void listInstagramCreators().then((result) => { if ("data" in result) setCreators(result.data); });
   }, [job]);
 
   useEffect(() => {
@@ -61,7 +64,11 @@ export function ApifyInstagramCollection({ view = "discover", canCollect = true 
   async function discover(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = new FormData(event.currentTarget);
     setStarting(true); setError(""); setSummary(""); setVideos([]);
-    const result = await discoverInstagramCreators({ hashtag: String(form.get("hashtag") ?? ""), seedLimit: Number(form.get("seedLimit")) })
+    const result = await startInstagramResearch({ hashtag: String(form.get("hashtag") ?? ""),
+      seedLimit: Number(form.get("seedLimit")), days: Number(form.get("days")),
+      maxAuthors: Number(form.get("maxAuthors")), perAuthorLimit: Number(form.get("perAuthorLimit")),
+      matchHashtags: String(form.get("matchHashtags") ?? "").split(/[,\s]+/).filter(Boolean),
+      matchPhrases: String(form.get("matchPhrases") ?? "").split(/[\n,]+/).map((value) => value.trim()).filter(Boolean) })
       .catch(() => ({ error: "Связь прервалась. Обновите список заданий перед повторным запуском." }));
     setStarting(false); if ("error" in result) setError(result.error); else accept(result.data);
   }
@@ -94,15 +101,26 @@ export function ApifyInstagramCollection({ view = "discover", canCollect = true 
       <p>Видео TikTok отделены в разделе «Поиск видео». Массовый внешний сбор TikTok пока не подключён — здесь не показываются тестовые результаты.</p>
     </section> : <>
       {view === "discover" && <form className="panel pilot-form" onSubmit={discover}>
-        <h2><Instagram size={18} /> 1. Найти авторов по хэштегу</h2>
+        <h2><Instagram size={18} /> Собрать Reels по авторам</h2>
         <div className="pilot-fields">
           <label>Хэштег<input name="hashtag" required maxLength={81} placeholder="#aidrama" disabled={busy} /></label>
           <label>Стартовых публикаций<select name="seedLimit" defaultValue="100" disabled={busy}>
             <option value="50">50</option><option value="100">100</option><option value="200">200</option>
           </select></label>
+          <label>Период<select name="days" defaultValue="90" disabled={busy}>
+            <option value="30">Месяц</option><option value="60">2 месяца</option><option value="90">3 месяца</option>
+          </select></label>
+          <label>Авторов за запуск<select name="maxAuthors" defaultValue="10" disabled={busy}>
+            <option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option>
+          </select></label>
+          <label>Reels на автора<select name="perAuthorLimit" defaultValue="100" disabled={busy}>
+            <option value="50">50</option><option value="100">100</option><option value="200">200</option>
+          </select></label>
+          <label>Дополнительные хэштеги в подписи<input name="matchHashtags" placeholder="#aidramas, #aishortfilm" disabled={busy} /></label>
+          <label>Фразы в подписи<textarea name="matchPhrases" placeholder="ai drama, short film" disabled={busy} /></label>
         </div>
-        <div className="pilot-actions"><span>Авторы и публикации сохранятся в базе.</span>
-          <button className="button primary" type="submit" disabled={busy}><Search size={16} />{busy ? "Собираем…" : "Найти авторов"}</button></div>
+        <div className="pilot-actions"><span>Найдём авторов, соберём до выбранного лимита Reels у каждого и сохраним их в каталог. В результат попадут ролики с любым указанным хэштегом или фразой. Лимит Apify — до $5 за автора.</span>
+          <button className="button primary" type="submit" disabled={busy}><Search size={16} />{busy ? "Собираем…" : "Запустить сбор"}</button></div>
       </form>}
 
       {view === "authors" && <>
