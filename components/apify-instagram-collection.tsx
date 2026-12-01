@@ -132,10 +132,11 @@ export function ApifyInstagramCollection({ view = "discover", canCollect = true 
           {groups.map((tag) => <option key={tag} value={tag}>#{tag} · {creators.filter((creator) => creator.hashtags.includes(tag)).length}</option>)}
         </select></label>
         {!creators.length && <p>Найдите авторов в разделе «Массовый поиск».</p>}
-        <div className="source-picker" role="group" aria-label="Авторы">
-          {visibleCreators.map((creator) => <button key={creator.username} className="source-button"
-            aria-pressed={creator.username === selectedAuthor} disabled={busy} onClick={() => setAuthor(creator.username)}>@{creator.username}</button>)}
-        </div>
+        <label>Автор<select value={selectedAuthor} disabled={busy || !visibleCreators.length}
+          onChange={(event) => setAuthor(event.target.value)}>
+          {!visibleCreators.length && <option value="">Авторы не найдены</option>}
+          {visibleCreators.map((creator) => <option key={creator.username} value={creator.username}>@{creator.username}</option>)}
+        </select></label>
         {currentCreator && <p>Хэштеги: {currentCreator.hashtags.map((tag) => `#${tag}`).join(", ") || "не указаны"}. Последний сбор: {currentCreator.lastCollectedAt
           ? new Date(currentCreator.lastCollectedAt).toLocaleString("ru-RU") : "ещё не запускался"}.</p>}
       </section>

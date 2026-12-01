@@ -76,11 +76,19 @@ async function editorWorkspace() {
 }
 
 async function readCreators(session: Awaited<ReturnType<typeof editorWorkspace>>): Promise<InstagramCreator[]> {
-  const { data, error } = await session.supabase.from("instagram_creators")
-    .select("username, discovered_from, discovered_hashtags, first_seen_at, last_seen_at, last_collected_at")
-    .eq("active", true).order("last_seen_at", { ascending: false }).limit(500);
-  if (error) throw error;
-  return (data ?? []).map((row) => ({ username: row.username, discoveredFrom: row.discovered_from, hashtags: row.discovered_hashtags ?? [],
+  type CreatorRow = { username: string; discovered_from: string; discovered_hashtags: string[] | null;
+    first_seen_at: string; last_seen_at: string; last_collected_at: string | null };
+  const rows: CreatorRow[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await session.supabase.from("instagram_creators")
+      .select("username, discovered_from, discovered_hashtags, first_seen_at, last_seen_at, last_collected_at")
+      .eq("active", true).order("last_seen_at", { ascending: false }).order("username")
+      .range(offset, offset + 499).returns<CreatorRow[]>();
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < 500) break;
+  }
+  return rows.map((row) => ({ username: row.username, discoveredFrom: row.discovered_from, hashtags: row.discovered_hashtags ?? [],
     firstSeenAt: row.first_seen_at, lastSeenAt: row.last_seen_at, lastCollectedAt: row.last_collected_at }));
 }
 
