@@ -1,7 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { workspace } from "@/lib/workspace";
+import { toVideo, videoColumns, workspace, type VideoRow } from "@/lib/workspace";
+import { sortVideos, type Video } from "@/lib/videos";
 
 const platform = z.enum(["instagram", "tiktok"]);
 const tag = z.string().trim().min(1).max(81).regex(/^#?[\p{L}\p{M}\p{N}_]+$/u);
@@ -63,5 +64,25 @@ export async function removeCatalogHashtag(input: unknown): Promise<Result<numbe
     return { data: Number(data ?? 0) };
   } catch {
     return { error: "Не удалось удалить хэштег из каталога авторов." };
+  }
+}
+
+export async function findCatalogAuthorVideos(input: unknown): Promise<Result<Video[]>> {
+  const parsed = z.object({ platform, username: z.string().trim().min(1).max(64)
+    .regex(/^@?[\p{L}\p{M}\p{N}._]+$/u) }).safeParse(input);
+  if (!parsed.success) return { error: "Выберите автора." };
+  const username = parsed.data.username.replace(/^@/, "").toLowerCase();
+  try {
+    const session = await workspace();
+    if (session.mode !== "team") return { error: "Войдите в рабочее пространство." };
+    const { data, error } = await session.supabase.from("videos").select(videoColumns)
+      .eq("platform", parsed.data.platform).eq("catalog_removed", false)
+      .ilike("author", username).order("published_at", { ascending: false, nullsFirst: false })
+      .limit(1000).returns<VideoRow[]>();
+    if (error) throw error;
+    return { data: sortVideos((data ?? []).filter((row) => row.author.replace(/^@/, "").toLowerCase() === username)
+      .map(toVideo), "recent") };
+  } catch {
+    return { error: "Не удалось найти видео автора в каталоге." };
   }
 }

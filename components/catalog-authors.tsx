@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { listCatalogAuthors, removeCatalogHashtag, type CatalogAuthor } from "@/app/actions/catalog-authors";
 
-export function CatalogAuthors({ canEdit }: { canEdit: boolean }) {
+export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
+  onSearch: (platform: "instagram" | "tiktok", username: string) => void }) {
   const [authors, setAuthors] = useState<CatalogAuthor[]>([]);
   const [platform, setPlatform] = useState<"instagram" | "tiktok">("instagram");
   const [hashtag, setHashtag] = useState("");
@@ -60,8 +61,12 @@ export function CatalogAuthors({ canEdit }: { canEdit: boolean }) {
         {visible.map((author) => <option key={author.username} value={author.username}>@{author.username}</option>)}
       </select></label>
     </div>
-    {selectedTag && canEdit && <button className="button secondary" type="button" disabled={busy}
-      onClick={() => void removeTag()}>Удалить хэштег #{selectedTag}</button>}
+    <div className="pilot-actions">
+      {selected && <button className="button primary" type="button" disabled={busy}
+        onClick={() => onSearch(platform, selected.username)}>Найти видео автора</button>}
+      {selectedTag && canEdit && <button className="button secondary" type="button" disabled={busy}
+        onClick={() => void removeTag()}>Удалить хэштег #{selectedTag}</button>}
+    </div>
     {selected && <p>@{selected.username} · {selected.hashtags.length
       ? selected.hashtags.map((tag) => `#${tag}`).join(", ") : "Без хэштега"}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}

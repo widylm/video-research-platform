@@ -77,16 +77,16 @@ function VideoCard({ video, saved, busy, onOpen, onFavorite }: EntryProps) {
 
     <InlineVideo video={video}/>
     <div className="video-body">
-      <h3><button onClick={() => onOpen(video)}>{title}</button></h3>
+      <h3 className="video-card-title"><button onClick={() => onOpen(video)} title={title}>{title}</button></h3>
       <p className="video-byline">
         <span className="video-author">{author || "Автор не указан"}</span>
         {video.publishedAt && <PublicationDate value={video.publishedAt} />}
       </p>
-      {video.description && <p className="video-card-description">{video.description}</p>}
       {extraHashtags(video).length > 0 && <div className="tags catalog-tags">
         {extraHashtags(video).slice(0, 3).map((tag) => <span key={tag}>#{tag.replace(/^#+/, "")}</span>)}
       </div>}
       <VideoMetrics video={video} />
+      <button className="video-details-link" type="button" onClick={() => onOpen(video)}>Открыть описание</button>
     </div>
   </article>;
 }

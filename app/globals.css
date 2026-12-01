@@ -479,6 +479,9 @@ input::placeholder {
 }
 
 .video-body h3 button:hover, .table-video:hover { color: var(--accent-hover); }
+.video-card-title { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden; }
+.video-details-link { align-self:flex-start;margin-top:8px;color:var(--accent);font-size:12px;font-weight:700;text-decoration:underline; }
+.video-details-link:hover { color:var(--accent-hover); }
 
 .video-author {
   color: var(--muted);
@@ -811,8 +814,7 @@ button.video-cover { cursor:pointer; }
 .inline-video-player .field-hint { font-size:11px; }
 .inline-video-loading { height:390px;display:grid;place-items:center;padding:20px;text-align:center;color:var(--muted);background:var(--subtle); }
 .video-metrics { gap:8px;align-items:start; }
-.video-metrics > span { flex-basis:100%; }
-.video-body .video-metrics > span { border-radius:7px; padding:4px 7px; }
+.video-body .video-metrics > span { border-radius:7px; padding:4px 8px; }
 .video-body .video-metric-reach { color:#62427d; background:#f2eafb; }
 .video-body .video-metric-likes { color:#8f3157; background:#fbeef3; }
 .video-body .video-metric-comments { color:#286345; background:#eaf5ed; }

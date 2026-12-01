@@ -6,6 +6,7 @@ import {
 import { useEffect, useState, useTransition } from "react";
 import { z } from "zod";
 import { refreshLibrary, runSearch, setVideoCatalogVisibility, signOut, updateLibrary } from "@/app/actions";
+import { findCatalogAuthorVideos } from "@/app/actions/catalog-authors";
 import { libraryCommand, type Library, type LibraryCommand } from "@/lib/library";
 import type { Profile } from "@/lib/supabase";
 import { defaultSearch, sortVideos, type SearchQuery, type Sort, type Video } from "@/lib/videos";
@@ -72,6 +73,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
   const [draft, setDraft] = useState(defaultSearch);
   const [applied, setApplied] = useState(defaultSearch);
   const [videos, setVideos] = useState(initialVideos);
+  const [authorScope, setAuthorScope] = useState<{ platform: "instagram" | "tiktok"; username: string } | null>(null);
   const [library, setLibrary] = useState(initialLibrary);
   const [view, setView] = useState<"grid" | "table">("grid");
   const [librarySort, setLibrarySort] = useState<Sort>("recent");
@@ -100,6 +102,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
 
   function search(query: SearchQuery, record = true) {
     setError("");
+    setAuthorScope(null);
     startTransition(async () => {
       try {
         const result = await runSearch(query, record);
@@ -111,6 +114,19 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
       } catch {
         setError("Не удалось выполнить поиск. Попробуйте ещё раз.");
       }
+    });
+  }
+
+  function searchAuthor(platform: "instagram" | "tiktok", username: string) {
+    setError("");
+    startTransition(async () => {
+      const result = await findCatalogAuthorVideos({ platform, username });
+      if ("error" in result) { setError(result.error); return; }
+      setVideos(result.data);
+      setAuthorScope({ platform, username });
+      setApplied({ ...defaultSearch, sort: "recent" });
+      setDraft(defaultSearch);
+      setSection("search");
     });
   }
 
@@ -231,7 +247,11 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
             onClick={() => setAdding(true)}><Plus size={18} /> Добавить видео</button>}
         </div>
 
-        {section === "search" && <SearchForm
+        {section === "search" && authorScope && <div className="notice author-search-scope">
+          <span>Видео автора @{authorScope.username} · {authorScope.platform === "instagram" ? "Instagram" : "TikTok"}</span>
+          <button type="button" className="button secondary" onClick={() => search(defaultSearch, false)}>Все видео</button>
+        </div>}
+        {section === "search" && !authorScope && <SearchForm
           query={draft} demo={!profile} busy={sessionBusy} onChange={setDraft}
           onSearch={(query) => {
             setDraft(query);
@@ -239,7 +259,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
           }}
         />}
 
-        {section === "authors" && profile && <CatalogAuthors canEdit={canEdit} />}
+        {section === "authors" && profile && <CatalogAuthors canEdit={canEdit} onSearch={searchAuthor} />}
         {section === "pilot" && (profile && canEdit ? <ClassicMassSearch onSaved={() => search(applied, false)} />
           : <p className="notice">Массовый поиск доступен участникам команды.</p>)}
 
@@ -267,11 +287,15 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
           <VideoResults key={activeCollection?.id ?? section}
             videos={sorted} favorites={library.favorites} view={view}
             sort={section === "search" ? applied.sort : librarySort} busy={sessionBusy}
-            emptyHint={section === "search" ? "Измените параметры поиска или сбросьте фильтры."
+            emptyHint={section === "search" && authorScope ? `У @${authorScope.username} пока нет сохранённых видео в каталоге.`
+              : section === "search" ? "Измените параметры поиска или сбросьте фильтры."
               : section === "favorites" ? "Нажмите на сердечко в карточке, чтобы сохранить видео."
               : "Откройте карточку видео, чтобы добавить его в эту коллекцию."}
             onView={setView} onSort={(sort) => {
-              if (section === "search") search({ ...applied, sort });
+              if (section === "search" && authorScope) {
+                setApplied({ ...applied, sort });
+                setVideos((current) => sortVideos(current, sort));
+              } else if (section === "search") search({ ...applied, sort });
               else setLibrarySort(sort);
             }}
             onOpen={(video) => {
