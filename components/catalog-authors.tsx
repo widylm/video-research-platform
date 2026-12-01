@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { listCatalogAuthors, removeCatalogHashtag, type CatalogAuthor } from "@/app/actions/catalog-authors";
-import { collectInstagramAuthorVideos, pollInstagramCollection, type InstagramCollectionJob } from "@/app/actions/apify-instagram";
+import { collectInstagramAuthorVideos, pendingInstagramProfileCollections, pollInstagramCollection,
+  type InstagramCollectionJob } from "@/app/actions/apify-instagram";
 import { pollTikTokAuthorCollection, startTikTokAuthorCollection } from "@/app/actions/tiktok-author";
 
 type Collection = { platform: "instagram"; job: InstagramCollectionJob; author: string }
@@ -31,16 +32,35 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
   }, []);
 
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem("kadr.author-collection.v1");
-      if (saved) {
-        const value = JSON.parse(saved) as Collection;
-        if (value && (value.platform === "instagram" && typeof value.job?.id === "string"
-          || value.platform === "tiktok" && typeof value.token === "string")) setCollection(value);
+    let active = true;
+    async function restore() {
+      let found = false;
+      try {
+        const saved = sessionStorage.getItem("kadr.author-collection.v1");
+        if (saved) {
+          const value = JSON.parse(saved) as Collection;
+          if (value && (value.platform === "instagram" && typeof value.job?.id === "string"
+            || value.platform === "tiktok" && typeof value.token === "string")) {
+            if (active) setCollection(value);
+            found = true;
+          }
+        }
+      } catch { /* The current page still works without browser storage. */ }
+      if (!found && canEdit) {
+        const pending = await pendingInstagramProfileCollections().catch(() => null);
+        if (active && pending && "data" in pending && pending.data[0]) {
+          const job = pending.data[0];
+          setCollection({ platform: "instagram", job: { id: job.id }, author: job.author });
+          setDays(([7, 10, 30, 90] as const).includes(job.days as 7 | 10 | 30 | 90)
+            ? job.days as 7 | 10 | 30 | 90 : 90);
+          setNotice(`Продолжаем незавершённый сбор Reels @${job.author}…`);
+        }
       }
-    } catch { /* The current page still works without browser storage. */ }
-    setRestored(true);
-  }, []);
+      if (active) setRestored(true);
+    }
+    void restore();
+    return () => { active = false; };
+  }, [canEdit]);
 
   useEffect(() => {
     if (!restored) return;
@@ -93,7 +113,19 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
           }
         }
       } catch (cause) {
-        if (!cancelled) { setError(cause instanceof Error ? cause.message : "Сбор прервался."); setCollectionPaused(true); }
+        if (cancelled) return;
+        const message = cause instanceof Error ? cause.message : "Сбор прервался.";
+        if (/Server Action .* was not found/i.test(message)) {
+          try {
+            const lastReload = Number(sessionStorage.getItem("kadr.action-reload-at") ?? 0);
+            if (Date.now() - lastReload > 120_000) {
+              sessionStorage.setItem("kadr.action-reload-at", String(Date.now()));
+              window.location.reload();
+              return;
+            }
+          } catch { /* Leave the retry button available if browser storage is blocked. */ }
+        }
+        setError(message); setCollectionPaused(true);
       }
     }, collection.platform === "instagram" ? 3_000 : 500);
     return () => { cancelled = true; window.clearTimeout(timer); };

@@ -165,6 +165,21 @@ export async function pendingInstagramCollections(): Promise<ActionResult<Instag
   } catch (error) { return { error: message(error) }; }
 }
 
+export async function pendingInstagramProfileCollections(): Promise<ActionResult<Array<InstagramCollectionJob & { author: string; days: number }>>> {
+  try {
+    const session = await editorWorkspace();
+    const { data, error } = await session.supabase.from("instagram_collection_jobs")
+      .select("id, request").eq("status", "running")
+      .contains("request", { stage: "profiles" }).order("created_at", { ascending: false }).limit(10);
+    if (error) throw error;
+    return { data: (data ?? []).flatMap((row) => {
+      const request = row.request as { author?: unknown; days?: unknown };
+      return typeof request.author === "string" && typeof request.days === "number"
+        ? [{ id: row.id, author: request.author, days: request.days }] : [];
+    }) };
+  } catch (error) { return { error: message(error) }; }
+}
+
 export async function pollInstagramCollection(input: unknown): Promise<ActionResult<InstagramCollectionProgress>> {
   const parsed = z.object({ id: z.uuid() }).safeParse(input);
   if (!parsed.success) return { error: "Состояние задания повреждено." };
