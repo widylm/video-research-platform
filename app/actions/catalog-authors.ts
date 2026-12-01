@@ -92,3 +92,23 @@ export async function findCatalogAuthorVideos(input: unknown): Promise<Result<Vi
     return { error: "Не удалось найти видео автора в каталоге." };
   }
 }
+
+export async function countCatalogAuthorVideos(input: unknown): Promise<Result<{ total: number; matching: number }>> {
+  const parsed = z.object({ platform, username: z.string().trim().min(1).max(64)
+    .regex(/^@?[\p{L}\p{M}\p{N}._]+$/u), hashtag: tag.optional() }).safeParse(input);
+  if (!parsed.success) return { error: "Выберите автора." };
+  try {
+    const session = await workspace();
+    if (session.mode !== "team") return { error: "Войдите в рабочее пространство." };
+    const author = parsed.data.username.replace(/^@/, "").toLowerCase();
+    const base = () => session.supabase.from("videos").select("id", { count: "exact", head: true })
+      .eq("platform", parsed.data.platform).eq("author", author).eq("catalog_removed", false);
+    const [all, filtered] = await Promise.all([
+      base(), parsed.data.hashtag ? base().contains("hashtags", [parsed.data.hashtag.replace(/^#/, "").toLowerCase()]) : Promise.resolve(null),
+    ]);
+    if (all.error || filtered?.error) throw all.error ?? filtered?.error;
+    return { data: { total: all.count ?? 0, matching: filtered?.count ?? all.count ?? 0 } };
+  } catch {
+    return { error: "Не удалось подсчитать сохранённые видео автора." };
+  }
+}

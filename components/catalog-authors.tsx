@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { listCatalogAuthors, removeCatalogHashtag, type CatalogAuthor } from "@/app/actions/catalog-authors";
+import { countCatalogAuthorVideos, listCatalogAuthors, removeCatalogHashtag, type CatalogAuthor } from "@/app/actions/catalog-authors";
 import { collectInstagramAuthorVideos, pendingInstagramProfileCollections, pollInstagramCollection,
   type InstagramCollectionJob } from "@/app/actions/apify-instagram";
 import { pollTikTokAuthorCollection, startTikTokAuthorCollection } from "@/app/actions/tiktok-author";
@@ -23,6 +23,8 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
   const [collectionPaused, setCollectionPaused] = useState(false);
   const [starting, setStarting] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [counts, setCounts] = useState<{ total: number; matching: number } | null>(null);
+  const [countRefresh, setCountRefresh] = useState(0);
 
   useEffect(() => {
     void listCatalogAuthors().then((result) => {
@@ -79,6 +81,14 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
   const selected = visible.find((author) => author.username === selectedName);
 
   useEffect(() => {
+    if (!selectedName) return;
+    let active = true;
+    void countCatalogAuthorVideos({ platform, username: selectedName, ...(selectedTag ? { hashtag: selectedTag } : {}) })
+      .then((result) => { if (active) setCounts("data" in result ? result.data : null); });
+    return () => { active = false; };
+  }, [platform, selectedName, selectedTag, countRefresh]);
+
+  useEffect(() => {
     if (!collection || collectionPaused) return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
@@ -92,6 +102,7 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
             setCollection({ ...collection, job: result.data.job });
           } else {
             setCollection(null);
+            setCountRefresh((current) => current + 1);
             setNotice(`Reels @${collection.author} собраны: ${result.data.kind === "videos" ? result.data.collected : 0}. Откройте сохранённые видео автора.`);
             if (result.data.kind === "videos") setAuthors((current) => current.map((author) => author.platform === "instagram"
               && author.username === collection.author ? { ...author, lastProfileCollectedAt: new Date().toISOString(), lastProfilePeriodDays: days } : author));
@@ -105,6 +116,7 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
             setNotice(`Получено роликов: ${result.data.collected}. Страниц: ${result.data.pages}.`);
           } else {
             setCollection(null);
+            setCountRefresh((current) => current + 1);
             setNotice(result.data.truncated
               ? `Сохранено ${result.data.saved} роликов. Достигнут лимит страниц; выдача может быть неполной.`
               : `Сохранено ${result.data.saved} роликов @${collection.author}. Откройте их в каталоге.`);
@@ -211,6 +223,8 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
     {selected && <p>@{selected.username} · {selected.hashtags.length
       ? selected.hashtags.map((tag) => `#${tag}`).join(", ") : "Без хэштега"}. Последний сбор профиля: {selected.lastProfileCollectedAt
         ? new Date(selected.lastProfileCollectedAt).toLocaleDateString("ru-RU") : "не проводился"}.</p>}
+    {selected && counts && <p className="notice" role="status">Сохранено у @{selected.username}: {counts.total} роликов.
+      {selectedTag && ` С #${selectedTag}: ${counts.matching}. Остальные скрыты выбранным хэштегом.`}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     {error && <p className="notice error" role="alert">{error}</p>}
   </section>;
