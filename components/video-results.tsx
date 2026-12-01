@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   CalendarDays, Eye, Film, Heart, LayoutGrid, List, SearchX, MessageCircle, Play,
 } from "lucide-react";
@@ -105,6 +106,17 @@ function VideoTableRow({ video, saved, busy, onOpen, onFavorite }: EntryProps) {
 
 export function VideoResults(props: Props) {
   const { videos, favorites, view, sort, busy, emptyHint, onView, onSort, onOpen, onFavorite } = props;
+  const [page, setPage] = useState(1);
+  const pageSize = 24;
+  const pageCount = Math.ceil(videos.length / pageSize);
+  const currentPage = Math.min(page, Math.max(pageCount, 1));
+  const resultIds = videos.map((video) => video.id).join(",");
+  useEffect(() => setPage(1), [resultIds]);
+  const visible = videos.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const changePage = (next: number) => {
+    setPage(next);
+    document.querySelector(".results-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return <>
     <div className="results-toolbar">
@@ -123,10 +135,17 @@ export function VideoResults(props: Props) {
         </div>
       </div>
     </div>
+    {pageCount > 1 && <nav className="pilot-pagination" aria-label="Страницы каталога">
+      <button className="button secondary" type="button" disabled={currentPage === 1}
+        onClick={() => changePage(currentPage - 1)}>Назад</button>
+      <span>Страница {currentPage} из {pageCount} · показано {visible.length} из {videos.length}</span>
+      <button className="button secondary" type="button" disabled={currentPage === pageCount}
+        onClick={() => changePage(currentPage + 1)}>Далее</button>
+    </nav>}
     {videos.length === 0 ? <div className="panel empty-state">
       <SearchX size={25} /><strong>Здесь пока нет видео</strong><p>{emptyHint}</p>
     </div> : view === "grid" ? <div className="video-grid">
-      {videos.map((video) => <VideoCard key={video.id}
+      {visible.map((video) => <VideoCard key={video.id}
         video={video} saved={favorites.includes(video.id)} busy={busy}
         onOpen={onOpen} onFavorite={onFavorite}
       />)}
@@ -135,7 +154,7 @@ export function VideoResults(props: Props) {
         <thead><tr><th scope="col">Видео</th><th scope="col">Платформа</th><th scope="col">Дата</th>
           <th scope="col">Просмотры</th><th scope="col">Лайки</th><th scope="col">Комментарии</th><th scope="col"><span className="sr-only">Избранное</span></th>
         </tr></thead>
-        <tbody>{videos.map((video) => <VideoTableRow key={video.id} video={video}
+        <tbody>{visible.map((video) => <VideoTableRow key={video.id} video={video}
           saved={favorites.includes(video.id)} busy={busy} onOpen={onOpen} onFavorite={onFavorite} />)}</tbody>
       </table>
     </div>}

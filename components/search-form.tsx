@@ -23,7 +23,7 @@ export function SearchForm({ query, demo, busy, onChange, onSearch }: SearchForm
     const values = new FormData(event.currentTarget);
     onSearch({
       ...query,
-      limit: Number(values.get("limit") || defaultSearch.limit),
+      limit: defaultSearch.limit,
       minViews: values.get("minViews") ? Number(values.get("minViews")) : null,
       minLikes: values.get("minLikes") ? Number(values.get("minLikes")) : null,
     });
@@ -65,8 +65,6 @@ export function SearchForm({ query, demo, busy, onChange, onSearch }: SearchForm
           aria-label="Дата публикации по" type="date" value={query.to}
           onChange={(event) => field("to", event.target.value)}
         /></label>
-        <label>Макс. видео<input key={query.limit} name="limit" type="number"
-          min={1} max={1000} step={1} defaultValue={query.limit} /></label>
         <label>Мин. просмотров<input key={query.minViews} name="minViews" type="number"
           min={0} max={Number.MAX_SAFE_INTEGER} step={1} defaultValue={query.minViews ?? undefined} /></label>
         <label>Мин. лайков<input key={query.minLikes} name="minLikes" type="number"

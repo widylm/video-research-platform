@@ -74,7 +74,7 @@ export const defaultSearch: SearchQuery = {
   hashtags: "",
   from: "",
   to: "",
-  limit: 24,
+  limit: 1000,
   minViews: null,
   minLikes: null,
   sort: "recent",
