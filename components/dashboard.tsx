@@ -5,25 +5,23 @@ import {
 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { z } from "zod";
-import { refreshLibrary, runSearch, signOut, updateLibrary } from "@/app/actions";
+import { refreshLibrary, runSearch, setVideoCatalogVisibility, signOut, updateLibrary } from "@/app/actions";
 import { libraryCommand, type Library, type LibraryCommand } from "@/lib/library";
 import type { Profile } from "@/lib/supabase";
 import { defaultSearch, sortVideos, type SearchQuery, type Sort, type Video } from "@/lib/videos";
 import { AddVideoDialog } from "./add-video-dialog";
-import { ApifyInstagramCollection } from "./apify-instagram-collection";
-import { MetricHighlightProvider } from "./metric-highlights";
+import { CatalogAuthors } from "./catalog-authors";
+import { ClassicMassSearch } from "./classic-mass-search";
 import { Brand } from "./brand";
-import { BulkSearchPilot } from "./bulk-search-pilot";
-import { CloudBrowserSearch } from "./cloud-browser-search";
 import { Collections } from "./collections";
 import { SearchForm } from "./search-form";
 import { VideoDialog } from "./video-dialog";
 import { VideoResults } from "./video-results";
 
 const sections = {
-  search: { label: "Поиск видео", icon: Search, subtitle: "Исследуйте демонстрационные карточки коротких видео для TikTok и Instagram." },
-  pilot: { label: "Массовый поиск", icon: FlaskConical, subtitle: "Находите авторов и сохраняйте их ролики в общий каталог." },
-  authors: { label: "Авторы", icon: Users, subtitle: "Библиотека найденных авторов и сбор их роликов за выбранный период." },
+  search: { label: "Каталог видео", icon: Search, subtitle: "Все сохранённые ролики Instagram и TikTok." },
+  pilot: { label: "Массовый поиск", icon: FlaskConical, subtitle: "Ищите видео по слову или хэштегу в Instagram и TikTok." },
+  authors: { label: "Авторы", icon: Users, subtitle: "Авторы найденных роликов, сгруппированные по платформе и хэштегу." },
   favorites: { label: "Избранное", icon: Heart, subtitle: "Личная подборка видео, которые вы сохранили." },
   collections: { label: "Коллекции", icon: Folder, subtitle: "Собирайте видео по темам и делитесь подборками с командой." },
 } as const;
@@ -63,7 +61,7 @@ function changeDemoLibrary(library: Library, command: LibraryCommand): Library {
   }
 }
 
-export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowserSearch, apifyInstagram }: {
+export function Dashboard({ initialVideos, initialLibrary, profile }: {
   initialVideos: Video[];
   initialLibrary: Library;
   profile: Profile | null;
@@ -186,7 +184,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
   );
   const title = activeCollection?.name ?? sections[section].label;
 
-  return <MetricHighlightProvider scope={profile?.id ?? "demo"}><div className="app-shell">
+  return <div className="app-shell">
     <aside className="sidebar">
       <Brand />
       <nav aria-label="Разделы" className="main-nav">
@@ -227,8 +225,6 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
             <h1>{title}</h1>
             <p>{activeCollection ? (activeCollection.shared ? "Коллекция для команды" : "Личная коллекция")
               : section === "search" && profile ? "Ищите видео, сохранённые в каталоге команды."
-                : section === "pilot" && apifyInstagram ? "Instagram и TikTok разделены. Сначала найдите авторов, затем соберите их ролики."
-                  : section === "pilot" && cloudBrowserSearch ? "Проверьте облачный поиск на разрешённом тестовом источнике."
                   : sections[section].subtitle}</p>
           </div>
           {profile && canEdit && section !== "pilot" && section !== "authors" && <button className="button primary" type="button" disabled={sessionBusy}
@@ -243,11 +239,9 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
           }}
         />}
 
-        {section === "authors" && profile && <ApifyInstagramCollection key="authors" view="authors" canCollect={canEdit} />}
-        {section === "pilot" && (apifyInstagram ? <ApifyInstagramCollection key="discover" />
-          : cloudBrowserSearch ? <CloudBrowserSearch />
-          : profile && canEdit ? <ApifyInstagramCollection key="discover" />
-          : <BulkSearchPilot key={profile?.id ?? "demo"} profileId={profile?.id} />)}
+        {section === "authors" && profile && <CatalogAuthors canEdit={canEdit} />}
+        {section === "pilot" && (profile && canEdit ? <ClassicMassSearch onSaved={() => search(applied, false)} />
+          : <p className="notice">Массовый поиск доступен участникам команды.</p>)}
 
         {section === "collections" && <Collections
           collections={library.collections} active={activeCollection} canEdit={canEdit}
@@ -319,6 +313,16 @@ export function Dashboard({ initialVideos, initialLibrary, profile, cloudBrowser
       onToggle={(collection, saved) => save({
         kind: "item", collectionId: collection.id, videoId: selected.id, saved,
       })}
+      onRemove={async () => {
+        if (!window.confirm("Убрать видео из общего каталога?")) return;
+        const result = await setVideoCatalogVisibility(selected.id, true);
+        if ("error" in result) setError(result.error);
+        else {
+          setSelected(null);
+          setVideos((current) => current.filter((entry) => entry.id !== selected.id));
+          setSaveNotice("Видео убрано из каталога.");
+        }
+      }}
     />}
-  </div></MetricHighlightProvider>;
+  </div>;
 }

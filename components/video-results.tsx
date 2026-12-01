@@ -1,14 +1,13 @@
 "use client";
 
 import {
-  CalendarDays, Eye, Film, Heart, LayoutGrid, List, SearchX, MessageCircle,
+  CalendarDays, Eye, Film, Heart, LayoutGrid, List, SearchX, MessageCircle, Play,
 } from "lucide-react";
-import { platformNames, sortOptions, videoLabel, type Sort, type Video } from "@/lib/videos";
+import { extraHashtags, platformNames, sortOptions, videoLabel, type Sort, type Video } from "@/lib/videos";
 import { InlineVideo } from "./inline-video";
-import { MetricHighlightSettings, useMetricHighlights } from "./metric-highlights";
-import { metricTone } from "@/lib/metric-highlights";
 
 export const formatNumber = new Intl.NumberFormat("ru-RU");
+const compactNumber = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeZone: "UTC" });
 
 export function PlatformBadge({ platform }: { platform: Video["platform"] }) {
@@ -24,19 +23,17 @@ function count(value: number | null, formatter = formatNumber) {
   return value === null ? "Нет данных" : formatter.format(value);
 }
 
-const metricLabels={views:"Просмотры",likes:"Лайки",comments:"Комментарии"} as const;
-export function MetricNumber({metric,value,labelled=false}:{metric:keyof typeof metricLabels;value:number|null|undefined;labelled?:boolean}){
-  const {thresholds}=useMetricHighlights();
-  const label=metricLabels[metric];
-  return <span className={`metric-value ${metricTone(value,thresholds[metric])}`} aria-label={`${label}: ${count(value??null)}`}>
-    {labelled && `${label}: `}<strong>{count(value??null)}</strong>
-  </span>;
-}
 export function VideoMetrics({ video, full = false }: { video: Video; full?: boolean }) {
+  const display = (value: number | null | undefined) => count(value ?? null, full ? formatNumber : compactNumber);
   return <div className="video-metrics">
-    <span><Eye size={16} aria-hidden="true"/><MetricNumber metric="views" value={video.views} labelled/></span>
-    <span><Heart size={15} aria-hidden="true"/><MetricNumber metric="likes" value={video.likes} labelled/></span>
-    <span><MessageCircle size={15} aria-hidden="true"/><MetricNumber metric="comments" value={video.comments} labelled/></span>
+    {(full || video.views !== null) && <span className="video-metric-reach" title="Просмотры" aria-label={`Просмотры: ${count(video.views)}`}>
+      <Eye size={16} aria-hidden="true"/> {display(video.views)}</span>}
+    {video.plays != null && <span className="video-metric-reach" title="Воспроизведения" aria-label={`Воспроизведения: ${count(video.plays)}`}>
+      <Play size={15} aria-hidden="true"/> {display(video.plays)}</span>}
+    {(full || video.likes !== null) && <span className="video-metric-likes" title="Лайки" aria-label={`Лайки: ${count(video.likes)}`}>
+      <Heart size={15} aria-hidden="true"/> {display(video.likes)}</span>}
+    {(full || video.comments != null) && <span className="video-metric-comments" title="Комментарии" aria-label={`Комментарии: ${count(video.comments ?? null)}`}>
+      <MessageCircle size={15} aria-hidden="true"/> {display(video.comments)}</span>}
     {full && <span><CalendarDays size={16} aria-hidden="true" /><PublicationDate value={video.publishedAt} /></span>}
   </div>;
 }
@@ -86,8 +83,8 @@ function VideoCard({ video, saved, busy, onOpen, onFavorite }: EntryProps) {
         {video.publishedAt && <PublicationDate value={video.publishedAt} />}
       </p>
       {video.description && <p className="video-card-description">{video.description}</p>}
-      {video.hashtags.length > 0 && <div className="tags catalog-tags">
-        {video.hashtags.slice(0, 3).map((tag) => <span key={tag}>#{tag}</span>)}
+      {extraHashtags(video).length > 0 && <div className="tags catalog-tags">
+        {extraHashtags(video).slice(0, 3).map((tag) => <span key={tag}>#{tag.replace(/^#+/, "")}</span>)}
       </div>}
       <VideoMetrics video={video} />
     </div>
@@ -101,7 +98,7 @@ function VideoTableRow({ video, saved, busy, onOpen, onFavorite }: EntryProps) {
       {author && <small>{author}</small>}</td>
     <td><PlatformBadge platform={video.platform} /></td>
     <td><PublicationDate value={video.publishedAt} /></td>
-    <td><MetricNumber metric="views" value={video.views}/></td><td><MetricNumber metric="likes" value={video.likes}/></td><td><MetricNumber metric="comments" value={video.comments}/></td>
+    <td>{count(video.views)}</td><td>{count(video.likes)}</td><td>{count(video.comments ?? null)}</td>
     <td><FavoriteButton video={video} title={title} saved={saved} busy={busy} onFavorite={onFavorite} /></td>
   </tr>;
 }
@@ -126,7 +123,6 @@ export function VideoResults(props: Props) {
         </div>
       </div>
     </div>
-    <MetricHighlightSettings/>
     {videos.length === 0 ? <div className="panel empty-state">
       <SearchX size={25} /><strong>Здесь пока нет видео</strong><p>{emptyHint}</p>
     </div> : view === "grid" ? <div className="video-grid">

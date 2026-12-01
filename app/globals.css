@@ -812,13 +812,7 @@ button.video-cover { cursor:pointer; }
 .inline-video-loading { height:390px;display:grid;place-items:center;padding:20px;text-align:center;color:var(--muted);background:var(--subtle); }
 .video-metrics { gap:8px;align-items:start; }
 .video-metrics > span { flex-basis:100%; }
-.metric-value { display:inline-flex;gap:5px;border-radius:6px;padding:4px 7px;font-size:12px;white-space:nowrap; }
-.metric-high { background:#dcf4df;color:#165c2b; }
-.metric-medium { background:#fff1c2;color:#775400; }
-.metric-low { background:#f0f1ee;color:#4f5b52; }
-.metric-neutral { background:#f2f2ef;color:#687168; }
-.metric-highlight-settings { margin:8px 0 16px;font-size:12px; }
-.metric-highlight-settings summary { cursor:pointer;font-weight:700; }
-.metric-highlight-fields { display:flex;flex-wrap:wrap;gap:12px;margin:12px 0; }
-.metric-highlight-fields label { display:grid;gap:5px; }
-.metric-highlight-fields input { width:160px; }
+.video-body .video-metrics > span { border-radius:7px; padding:4px 7px; }
+.video-body .video-metric-reach { color:#62427d; background:#f2eafb; }
+.video-body .video-metric-likes { color:#8f3157; background:#fbeef3; }
+.video-body .video-metric-comments { color:#286345; background:#eaf5ed; }

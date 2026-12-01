@@ -1,14 +1,14 @@
 "use client";
 
-import { BookmarkPlus, Check, Pencil, X } from "lucide-react";
+import { BookmarkPlus, Check, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Collection } from "@/lib/library";
-import { videoLabel, type Video } from "@/lib/videos";
+import { extraHashtags, videoLabel, type Video } from "@/lib/videos";
 import { InlineVideo } from "./inline-video";
 import { EditVideoForm } from "./edit-video-form";
 import { PlatformBadge, VideoMetrics } from "./video-results";
 
-export function VideoDialog({ video, collections, canEdit, canEditDetails, busy, error, notice, onClose, onToggle, onUpdated }: {
+export function VideoDialog({ video, collections, canEdit, canEditDetails, busy, error, notice, onClose, onToggle, onUpdated, onRemove }: {
   video: Video;
   collections: Collection[];
   canEdit: boolean;
@@ -19,6 +19,7 @@ export function VideoDialog({ video, collections, canEdit, canEditDetails, busy,
   onClose: () => void;
   onUpdated: (video: Video) => void;
   onToggle: (collection: Collection, saved: boolean) => void;
+  onRemove: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(false);
@@ -53,7 +54,9 @@ export function VideoDialog({ video, collections, canEdit, canEditDetails, busy,
           {video.description && <p className="video-description">{video.description}</p>}
           {canEditDetails && <button className="button secondary edit-video-button" type="button" disabled={busy || updating}
             onClick={() => { setEditing(true); }}><Pencil size={16} /> Редактировать карточку</button>}
-          <div className="tags">{video.hashtags.map((tag) => <span key={tag}>#{tag}</span>)}</div>
+          {canEditDetails && <button className="button danger edit-video-button" type="button" disabled={busy || updating}
+            onClick={onRemove}><Trash2 size={16} /> Убрать из каталога</button>}
+          {extraHashtags(video).length > 0 && <div className="tags">{extraHashtags(video).map((tag) => <span key={tag}>#{tag.replace(/^#+/, "")}</span>)}</div>}
           {canEdit && <div className="dialog-collections">
             <h3><BookmarkPlus size={18} /> Коллекции</h3>
             {collections.length ? <div className="collection-options">{collections.map((collection) => {

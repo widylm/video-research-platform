@@ -17,10 +17,18 @@ export interface Video {
   hashtags: string[];
   publishedAt: string | null;
   views: number | null;
+  plays?: number | null;
   likes: number | null;
   comments?: number | null;
   isMock: boolean;
   coverUrl?: string;
+  catalogRemoved?: boolean;
+}
+
+export function extraHashtags(video: Pick<Video, "hashtags" | "description">) {
+  const inCaption = new Set(Array.from(video.description.matchAll(/#([\p{L}\p{M}\p{N}_]+)/gu),
+    (match) => match[1].toLowerCase()));
+  return video.hashtags.filter((tag) => !inCaption.has(tag.replace(/^#+/, "").toLowerCase()));
 }
 
 export function platformVideoTitle(platform: Platform) {
@@ -50,7 +58,7 @@ export const searchSchema = z.object({
   hashtags: z.string().trim().max(200),
   from: optionalPublicationDate,
   to: optionalPublicationDate,
-  limit: z.number().int().min(1).max(200),
+  limit: z.number().int().min(1).max(1000),
   minViews: minimum,
   minLikes: minimum,
   sort: z.enum(["recent", "views", "likes"]),

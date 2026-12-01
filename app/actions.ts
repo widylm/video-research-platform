@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { coverBucket, isJpeg } from "@/lib/video-covers";
 import { redirect } from "next/navigation";
 import { libraryCommand, type Library } from "@/lib/library";
@@ -101,6 +102,22 @@ export async function updateVideoDetails(input: unknown): Promise<ActionResult<V
     return { data: toVideo(data) };
   } catch {
     return { error: "Не удалось обновить карточку. Попробуйте ещё раз." };
+  }
+}
+
+export async function setVideoCatalogVisibility(id: string, removed: boolean): Promise<ActionResult<Video>> {
+  if (!z.string().uuid().safeParse(id).success) return { error: "Некорректная карточка видео." };
+  try {
+    const session = await workspace();
+    if (session.mode !== "team") return authError;
+    if (session.profile.role === "viewer") return { error: "Изменять каталог могут участники команды." };
+    const { data, error } = await session.supabase.from("videos")
+      .update({ catalog_removed: removed }).eq("id", id).eq("is_mock", false)
+      .select(videoColumns).maybeSingle<VideoRow>();
+    if (error || !data) return { error: "Не удалось изменить видимость видео в каталоге." };
+    return { data: toVideo(data) };
+  } catch {
+    return { error: "Не удалось изменить видимость видео в каталоге." };
   }
 }
 

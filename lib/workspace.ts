@@ -13,10 +13,11 @@ export async function workspace() {
   return { mode: "team", supabase, profile } as const;
 }
 
-export const videoColumns = "id, platform, external_id, url, author, title, description, hashtags, published_at, views, likes, comments, is_mock";
+export const videoColumns = "id, platform, external_id, url, author, title, description, hashtags, published_at, views, plays, likes, comments, catalog_removed, is_mock";
 export type VideoRow = Omit<Video, "externalId" | "publishedAt" | "isMock"> & {
   external_id: string;
   published_at: string | null;
+  catalog_removed: boolean;
   is_mock: boolean;
 };
 type VideoLink = { video_id: string; videos: VideoRow | null };
@@ -29,11 +30,12 @@ type CollectionRow = {
 };
 
 export function toVideo({
-  id, platform, external_id, url, author, title, description, hashtags, published_at, views, likes, comments, is_mock,
+  id, platform, external_id, url, author, title, description, hashtags, published_at, views, plays, likes, comments, catalog_removed, is_mock,
 }: VideoRow): Video {
   return {
     id, platform, externalId: external_id, url, author, title, description, hashtags,
-    publishedAt: published_at, views, likes, comments: comments ?? null, isMock: is_mock,
+    publishedAt: published_at, views, plays: plays ?? null, likes, comments: comments ?? null,
+    catalogRemoved: catalog_removed, isMock: is_mock,
   };
 }
 
