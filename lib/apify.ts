@@ -63,8 +63,8 @@ export function exactHashtag(keyword: string) {
   return /^#([\p{L}\p{N}_]{1,64})$/u.exec(keyword.trim().normalize("NFC"))?.[1]?.toLowerCase();
 }
 
-export function usesScrapeCreators(platform: Platform, keyword: string) {
-  return platform === "tiktok" || Boolean(exactHashtag(keyword));
+export function usesScrapeCreators(platform: Platform) {
+  return platform === "tiktok";
 }
 
 export const maxChargeUsd = 0.5;
@@ -100,6 +100,7 @@ export function instagramInput(keyword: string, limit: number, period: SearchPer
   const postedSince = new Date(Date.parse(createdAt) - periodDays[period] * 86_400_000).toISOString().slice(0, 10);
   return { keywords: [keyword], maxReelsPerKeyword: limit, maxReels: limit,
     postedSince, sortBy: "newest", includeDetails: true, searchRelatedKeywords: 0,
+    requireKeywordMatch: Boolean(exactHashtag(keyword)),
     minPlays: thresholds.reach, minLikes: thresholds.likes, minComments: thresholds.comments };
 }
 

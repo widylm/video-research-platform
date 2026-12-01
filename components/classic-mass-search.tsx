@@ -102,7 +102,7 @@ export function ClassicMassSearch({ onSaved }: { onSaved: () => void }) {
         </select></label>
       </div>
       <div className="pilot-actions">
-        <span>Результаты сохраняются в каталог видео. Авторы Instagram и TikTok добавляются в каталог авторов автоматически.</span>
+        <span>Поиск {platform === "instagram" ? "Instagram через Apify" : "TikTok через ScrapeCreators"}. Результаты сохраняются в каталог видео, авторы добавляются автоматически.</span>
         <button className="button primary" type="submit" disabled={busy || !settings?.available}><Search size={17}/> {busy ? "Ищем…" : "Найти видео"}</button>
       </div>
       {settings && <p className="field-hint">Осталось запусков сегодня: {settings.dailyRemaining} из 20.</p>}

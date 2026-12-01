@@ -395,7 +395,7 @@ export async function handleApifySearch(request: Request, env = process.env, pat
     }
     const input = parseBulkSearchQuery(await jsonInput(request));
     if (!input) return requestError("Проверьте запрос, период и количество видео.", 400);
-    const scrapeCreators = Boolean(scrapeCreatorsKey && usesScrapeCreators(input.platform, input.keyword));
+    const scrapeCreators = Boolean(scrapeCreatorsKey && usesScrapeCreators(input.platform));
     const coregent = request.headers.get(coregentOptInHeader) === "1";
     const expandedWeek = request.headers.get(scrapeExpandedWeekHeader) === "1";
     if (expandedWeek && (!scrapeCreators || coregent || input.platform !== "instagram" || input.period !== "7d" || input.limit !== 100)) {
