@@ -73,7 +73,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
   const [draft, setDraft] = useState(defaultSearch);
   const [applied, setApplied] = useState(defaultSearch);
   const [videos, setVideos] = useState(initialVideos);
-  const [authorScope, setAuthorScope] = useState<{ platform: "instagram" | "tiktok"; username: string } | null>(null);
+  const [authorScope, setAuthorScope] = useState<{ platform: "instagram" | "tiktok"; username: string; hashtag: string } | null>(null);
   const [library, setLibrary] = useState(initialLibrary);
   const [view, setView] = useState<"grid" | "table">("grid");
   const [librarySort, setLibrarySort] = useState<Sort>("recent");
@@ -117,13 +117,13 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
     });
   }
 
-  function searchAuthor(platform: "instagram" | "tiktok", username: string) {
+  function searchAuthor(platform: "instagram" | "tiktok", username: string, hashtag: string) {
     setError("");
     startTransition(async () => {
-      const result = await findCatalogAuthorVideos({ platform, username });
+      const result = await findCatalogAuthorVideos({ platform, username, ...(hashtag ? { hashtag } : {}) });
       if ("error" in result) { setError(result.error); return; }
       setVideos(result.data);
-      setAuthorScope({ platform, username });
+      setAuthorScope({ platform, username, hashtag });
       setApplied({ ...defaultSearch, sort: "recent" });
       setDraft(defaultSearch);
       setSection("search");
@@ -248,7 +248,8 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
         </div>
 
         {section === "search" && authorScope && <div className="notice author-search-scope">
-          <span>Видео автора @{authorScope.username} · {authorScope.platform === "instagram" ? "Instagram" : "TikTok"}</span>
+          <span>Видео автора @{authorScope.username} · {authorScope.platform === "instagram" ? "Instagram" : "TikTok"}
+            {authorScope.hashtag ? ` · #${authorScope.hashtag}` : ""}</span>
           <button type="button" className="button secondary" onClick={() => search(defaultSearch, false)}>Все видео</button>
         </div>}
         {section === "search" && !authorScope && <SearchForm
@@ -287,7 +288,7 @@ export function Dashboard({ initialVideos, initialLibrary, profile }: {
           <VideoResults key={activeCollection?.id ?? section}
             videos={sorted} favorites={library.favorites} view={view}
             sort={section === "search" ? applied.sort : librarySort} busy={sessionBusy}
-            emptyHint={section === "search" && authorScope ? `У @${authorScope.username} пока нет сохранённых видео в каталоге.`
+            emptyHint={section === "search" && authorScope ? `У @${authorScope.username} пока нет сохранённых видео${authorScope.hashtag ? ` с #${authorScope.hashtag}` : ""} в каталоге.`
               : section === "search" ? "Измените параметры поиска или сбросьте фильтры."
               : section === "favorites" ? "Нажмите на сердечко в карточке, чтобы сохранить видео."
               : "Откройте карточку видео, чтобы добавить его в эту коллекцию."}

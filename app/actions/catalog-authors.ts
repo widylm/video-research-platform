@@ -69,15 +69,17 @@ export async function removeCatalogHashtag(input: unknown): Promise<Result<numbe
 
 export async function findCatalogAuthorVideos(input: unknown): Promise<Result<Video[]>> {
   const parsed = z.object({ platform, username: z.string().trim().min(1).max(64)
-    .regex(/^@?[\p{L}\p{M}\p{N}._]+$/u) }).safeParse(input);
+    .regex(/^@?[\p{L}\p{M}\p{N}._]+$/u), hashtag: tag.optional() }).safeParse(input);
   if (!parsed.success) return { error: "Выберите автора." };
   const username = parsed.data.username.replace(/^@/, "").toLowerCase();
   try {
     const session = await workspace();
     if (session.mode !== "team") return { error: "Войдите в рабочее пространство." };
-    const { data, error } = await session.supabase.from("videos").select(videoColumns)
+    let query = session.supabase.from("videos").select(videoColumns)
       .eq("platform", parsed.data.platform).eq("catalog_removed", false)
-      .ilike("author", username).order("published_at", { ascending: false, nullsFirst: false })
+      .ilike("author", username);
+    if (parsed.data.hashtag) query = query.contains("hashtags", [parsed.data.hashtag.replace(/^#/, "").toLowerCase()]);
+    const { data, error } = await query.order("published_at", { ascending: false, nullsFirst: false })
       .limit(1000).returns<VideoRow[]>();
     if (error) throw error;
     return { data: sortVideos((data ?? []).filter((row) => row.author.replace(/^@/, "").toLowerCase() === username)

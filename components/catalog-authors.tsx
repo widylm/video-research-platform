@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { listCatalogAuthors, removeCatalogHashtag, type CatalogAuthor } from "@/app/actions/catalog-authors";
 
 export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
-  onSearch: (platform: "instagram" | "tiktok", username: string) => void }) {
+  onSearch: (platform: "instagram" | "tiktok", username: string, hashtag: string) => void }) {
   const [authors, setAuthors] = useState<CatalogAuthor[]>([]);
   const [platform, setPlatform] = useState<"instagram" | "tiktok">("instagram");
   const [hashtag, setHashtag] = useState("");
@@ -44,7 +44,7 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
 
   return <section className="panel pilot-form">
     <h2>Каталог авторов</h2>
-    <p>Авторы добавляются после массового поиска. Хэштеги сгруппированы отдельно для каждой платформы.</p>
+    <p>Авторы добавляются после массового поиска. Выберите аккаунт и, при необходимости, хэштег: покажем уже сохранённые ролики без повторного запуска поиска.</p>
     <div className="source-picker" role="group" aria-label="Платформа авторов">
       {(["instagram", "tiktok"] as const).map((value) => <button key={value} type="button"
         className="source-button" aria-pressed={platform === value} onClick={() => { setPlatform(value); setHashtag(""); setUsername(""); }}>
@@ -63,7 +63,7 @@ export function CatalogAuthors({ canEdit, onSearch }: { canEdit: boolean;
     </div>
     <div className="pilot-actions">
       {selected && <button className="button primary" type="button" disabled={busy}
-        onClick={() => onSearch(platform, selected.username)}>Найти видео автора</button>}
+        onClick={() => onSearch(platform, selected.username, selectedTag)}>Показать сохранённые видео</button>}
       {selectedTag && canEdit && <button className="button secondary" type="button" disabled={busy}
         onClick={() => void removeTag()}>Удалить хэштег #{selectedTag}</button>}
     </div>
