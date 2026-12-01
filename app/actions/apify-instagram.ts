@@ -3,7 +3,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import {
-  ApifyInstagramError, apifyInstagramConfig, authorsFromInstagramRows, buildHashtagDiscoveryInput,
+  ApifyInstagramError, apifyInstagramConfig, authorsFromInstagramRows, coauthorsFromMatchingInstagramRows, buildHashtagDiscoveryInput,
   buildProfileReelsInput, normalizeApifyInstagramRows, normalizeInstagramHashtag,
   readApifyDataset, readApifyRun, startApifyRun,
 } from "@/lib/providers/apify-instagram";
@@ -39,6 +39,7 @@ const jobSchema = z.discriminatedUnion("stage", [
     perAuthorLimit: z.number().int().min(1).max(200), hashtag: optionalHashtag }),
   z.object({ stage: z.literal("research_profiles"), runId: z.string().regex(/^[A-Za-z0-9]{8,32}$/),
     hashtag, days: z.number().int().min(1).max(365), perAuthorLimit: z.number().int().min(1).max(200),
+    maxAuthors: z.number().int().min(1).max(200),
     authors: z.array(username).min(1).max(200), authorIndex: z.number().int().min(0),
     collected: z.number().int().min(0), saved: z.number().int().min(0),
     matchHashtags: z.array(hashtag).max(20), matchPhrases: z.array(z.string().trim().min(2).max(80)).max(20) }),
@@ -116,6 +117,15 @@ async function saveVideos(session: Awaited<ReturnType<typeof editorWorkspace>>, 
   return saved;
 }
 
+async function claimAdvance(session: Awaited<ReturnType<typeof editorWorkspace>>, id: string, runId: string) {
+  const { data, error } = await session.supabase.from("instagram_collection_jobs")
+    .update({ status: "starting", transition_started_at: new Date().toISOString() })
+    .eq("id", id).eq("status", "running").eq("run_id", runId)
+    .select("id").maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
 function message(error: unknown) {
   return error instanceof ApifyInstagramError ? error.message : "Не удалось выполнить сбор Instagram.";
 }
@@ -176,7 +186,7 @@ export async function pendingInstagramCollections(): Promise<ActionResult<Instag
   try {
     const session = await editorWorkspace();
     const { data, error } = await session.supabase.from("instagram_collection_jobs").select("id")
-      .eq("status", "running").order("created_at").limit(20);
+      .in("status", ["running", "starting"]).not("run_id", "is", null).order("created_at").limit(20);
     if (error) throw error;
     return { data: data ?? [] };
   } catch (error) { return { error: message(error) }; }
@@ -188,8 +198,14 @@ export async function pollInstagramCollection(input: unknown): Promise<ActionRes
   try {
     const session = await editorWorkspace();
     const { data: stored, error } = await session.supabase.from("instagram_collection_jobs")
-      .select("request, run_id, signature").eq("id", parsed.data.id).single();
+      .select("request, run_id, signature, status, transition_started_at").eq("id", parsed.data.id).single();
     if (error || !stored) throw new ApifyInstagramError("Задание недоступно.");
+    if (stored.status === "starting") {
+      if (stored.transition_started_at && Date.now() - Date.parse(stored.transition_started_at) > 180_000)
+        throw new ApifyInstagramError("Переход между авторами прервался. Не запускайте сбор повторно: проверьте задание Apify с администратором.");
+      return { data: { state: "running", job: parsed.data,
+        message: "Сохраняем результат и запускаем следующего автора…" } };
+    }
     const request = jobSchema.parse({ ...stored.request, runId: stored.run_id });
     const config = apifyInstagramConfig(process.env);
     if (!config) throw new ApifyInstagramError("В Cloudflare не найден APIFY_TOKEN.");
@@ -226,13 +242,15 @@ export async function pollInstagramCollection(input: unknown): Promise<ActionRes
         .slice(0, request.maxAuthors);
       if (!selectedAuthors.length) throw new ApifyInstagramError("По хэштегу пока не найдено авторов. Попробуйте соседний хэштег.");
       const next = { stage: "research_profiles" as const, hashtag: request.hashtag,
-        days: request.days, perAuthorLimit: request.perAuthorLimit, authors: selectedAuthors,
+        days: request.days, perAuthorLimit: request.perAuthorLimit, maxAuthors: request.maxAuthors, authors: selectedAuthors,
         authorIndex: 0, collected: videos.length, saved,
         matchHashtags: request.matchHashtags ?? [], matchPhrases: request.matchPhrases ?? [] };
+      if (!await claimAdvance(session, parsed.data.id, request.runId)) return { data: { state: "running", job: parsed.data,
+        message: "Другой запрос уже продолжает сбор…" } };
       const run = await startApifyRun(config, config.profileActorId,
         buildProfileReelsInput([selectedAuthors[0]], next.days, next.perAuthorLimit));
       const { error: updateError } = await session.supabase.from("instagram_collection_jobs")
-        .update({ request: next, run_id: run.id,
+        .update({ request: next, run_id: run.id, status: "running", transition_started_at: null,
           signature: signJob(parsed.data.id, run.id, next, config.token) })
         .eq("id", parsed.data.id).eq("run_id", request.runId);
       if (updateError) throw updateError;
@@ -248,15 +266,31 @@ export async function pollInstagramCollection(input: unknown): Promise<ActionRes
       const collected = request.collected + videos.length;
       const totalSaved = request.saved + saved;
       const nextIndex = request.authorIndex + 1;
+      const coauthors = coauthorsFromMatchingInstagramRows(rows,
+        [request.hashtag, ...request.matchHashtags], request.matchPhrases)
+        .filter((name) => !request.authors.includes(name))
+        .slice(0, request.maxAuthors - request.authors.length);
+      if (coauthors.length) {
+        const { error: coauthorError } = await session.supabase.rpc("register_instagram_creators", {
+          p_usernames: coauthors, p_source_hashtag: request.hashtag,
+        });
+        if (coauthorError) throw new ApifyInstagramError("Не удалось сохранить соавторов роликов.");
+      }
       await session.supabase.from("instagram_creators")
         .update({ last_collected_at: new Date().toISOString() }).eq("username", request.authors[request.authorIndex]);
-      if (nextIndex < request.authors.length) {
-        const next = { ...request, authorIndex: nextIndex, collected, saved: totalSaved };
+      const previous = { stage: request.stage, hashtag: request.hashtag, days: request.days,
+        perAuthorLimit: request.perAuthorLimit, maxAuthors: request.maxAuthors,
+        matchHashtags: request.matchHashtags, matchPhrases: request.matchPhrases };
+      const next = { ...previous, authors: [...request.authors, ...coauthors], authorIndex: nextIndex,
+        collected, saved: totalSaved };
+      if (nextIndex < next.authors.length) {
+        if (!await claimAdvance(session, parsed.data.id, request.runId)) return { data: { state: "running", job: parsed.data,
+          message: "Другой запрос уже продолжает сбор…" } };
         const run = await startApifyRun(config, config.profileActorId,
           buildProfileReelsInput([next.authors[nextIndex]], next.days, next.perAuthorLimit));
         const { error: updateError } = await session.supabase.from("instagram_collection_jobs")
-          .update({ request: { ...next, runId: undefined }, run_id: run.id,
-            signature: signJob(parsed.data.id, run.id, { ...next, runId: undefined }, config.token) })
+          .update({ request: next, run_id: run.id, status: "running", transition_started_at: null,
+            signature: signJob(parsed.data.id, run.id, next, config.token) })
           .eq("id", parsed.data.id).eq("run_id", request.runId);
         if (updateError) throw updateError;
         return { data: { state: "running", job: parsed.data,

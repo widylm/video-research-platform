@@ -4,6 +4,7 @@ import {
   authorsFromVideos,
   buildHashtagDiscoveryInput,
   buildProfileReelsInput,
+  coauthorsFromMatchingInstagramRows,
   filterInstagramPool,
   normalizeApifyInstagramRow,
   normalizeApifyInstagramRows,
@@ -74,4 +75,14 @@ test("discovers authors from image posts independently of the reel catalog", asy
   const rows = [{type: "Image", ownerUsername: "Photo.Creator"}, {owner: {username: "photo.creator"}}, {error: "not found"}];
   assert.deepEqual(authorsFromInstagramRows(rows), ["photo.creator"]);
   assert.deepEqual(normalizeApifyInstagramRows(rows), []);
+});
+
+test("expands only coauthors on matching reels", () => {
+  const rows = [
+    { caption: "AI story #aidrama", coauthorProducers: [{ username: "film.friend" }] },
+    { caption: "Temple #travel", coauthors: ["travel.friend"] },
+    { caption: "A short film", collaborators: ["movie.friend"] },
+  ];
+  assert.deepEqual(coauthorsFromMatchingInstagramRows(rows, ["#aidrama"], ["short film"]),
+    ["film.friend", "movie.friend"]);
 });

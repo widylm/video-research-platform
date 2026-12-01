@@ -221,3 +221,24 @@ export function authorsFromInstagramRows(rows: readonly unknown[]): string[] {
     return author && usernamePattern.test(author) ? [author] : [];
   })));
 }
+
+export function coauthorsFromMatchingInstagramRows(rows: readonly unknown[], hashtags: readonly string[], phrases: readonly string[]): string[] {
+  const wanted = new Set(hashtags.map(normalizeInstagramHashtag).filter((value): value is string => !!value));
+  const words = phrases.map((value) => value.trim().toLowerCase()).filter((value) => value.length >= 2);
+  const found = new Set<string>();
+  for (const value of rows) {
+    const row = object(value);
+    if (!row) continue;
+    const caption = text(row.caption) ?? "";
+    const tags = rowHashtags(row, caption) ?? [];
+    if (!tags.some((tag) => wanted.has(tag)) && !words.some((phrase) => caption.toLowerCase().includes(phrase))) continue;
+    for (const field of [row.coauthorProducers, row.coauthors, row.collaborators]) {
+      if (!Array.isArray(field)) continue;
+      for (const candidate of field) {
+        const name = text(candidate, object(candidate)?.username)?.toLowerCase();
+        if (name && usernamePattern.test(name)) found.add(name);
+      }
+    }
+  }
+  return [...found];
+}
